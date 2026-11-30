@@ -18,7 +18,7 @@ function schemas(html) {
 }
 
 test('one availability rule rejects closed, incomplete, unknown and expired records', () => {
-    assert.deepEqual(jobs.filter(job => data.isOpenJob(job)).map(job => job.id), [24, 25, 26, 27, 33, 34, 35, 36, 37, 38]);
+    assert.deepEqual(jobs.filter(job => data.isOpenJob(job)).map(job => job.id), [25, 26, 27, 33, 34, 35, 36, 37, 38]);
     for (const status of ['Closed', 'Details pending', '', null, undefined]) assert.equal(data.isOpenJob({ status }), false);
     assert.equal(data.isOpenJob({ status: 'Open', publication_status: 'details_pending' }), false);
     assert.equal(data.isOpenJob({ status: 'Open', valid_through: '2026-10-01' }, '2026-11-08'), false);
@@ -35,7 +35,7 @@ test('shared taxonomy and experience eligibility fix filters without using quali
     assert.equal(data.acceptsFreshers(byId(19)), false);
     assert.equal(data.acceptsFreshers(byId(18)), false);
     assert.equal(data.acceptsFreshers({ qualification: '12th Pass', experience_level: '2–5 Years' }), false);
-    assert.deepEqual(hubs.categoryJobs(hubs.categories.find(c => c.slug === 'freshers'), jobs).map(job => job.id), [24, 25, 26, 27]);
+    assert.deepEqual(hubs.categoryJobs(hubs.categories.find(c => c.slug === 'freshers'), jobs).map(job => job.id), [25, 26, 27]);
 });
 
 test('salary markup and filters preserve annual/monthly basis and never invent an up-to minimum', () => {
@@ -54,7 +54,7 @@ test('salary markup and filters preserve annual/monthly basis and never invent a
 });
 
 test('Google job markup requires actual facts and omits unsupported optional fields', () => {
-    assert.deepEqual(jobs.filter(job => jobPages.jobSchema(job)).map(job => job.id), [24, 25, 27, 34, 35, 36]);
+    assert.deepEqual(jobs.filter(job => jobPages.jobSchema(job)).map(job => job.id), [25, 27, 34, 35, 36]);
     const mumbaiSchema = jobPages.jobSchema(byId(34));
     assert.equal(mumbaiSchema.jobLocation.address.addressLocality, 'Mumbai');
     assert.equal(mumbaiSchema.jobLocation.address.addressRegion, 'Maharashtra');
@@ -78,7 +78,7 @@ test('Google job markup requires actual facts and omits unsupported optional fie
 });
 
 test('publication keeps closed and pending pages useful without active CTAs or JobPosting', () => {
-    for (const id of [2, 3, 4, 5, 10, 12, 17, 18, 19, 21, 22, 23, 28, 29, 30, 31, 32]) {
+    for (const id of [2, 3, 4, 5, 10, 12, 17, 18, 19, 21, 22, 23, 24, 28, 29, 30, 31, 32]) {
         const html = jobPages.renderPage(byId(id), jobs);
         assert.match(html, /noindex,follow/);
         assert.doesNotMatch(html, new RegExp('/apply-job\\?job_id=' + id + '(?:"|&|$)'));
@@ -86,8 +86,8 @@ test('publication keeps closed and pending pages useful without active CTAs or J
         assert.match(html, /View current job listings/);
     }
     const cards = jobPages.renderJobCards(jobs);
-    assert.equal((cards.match(/data-job-id=/g) || []).length, 10);
-    assert.doesNotMatch(cards, /data-job-id="(?:2|3|4|5|10|12|17|18|19|21|22|23|28|29|30|31|32)"/);
+    assert.equal((cards.match(/data-job-id=/g) || []).length, 9);
+    assert.doesNotMatch(cards, /data-job-id="(?:2|3|4|5|10|12|17|18|19|21|22|23|24|28|29|30|31|32)"/);
     assert.doesNotMatch(cards, /href="[^"?#]*\.html/);
     assert.match(cards, /Apply Now/);
     assert.doesNotMatch(cards, /Apply via WhatsApp/);
@@ -140,13 +140,13 @@ test('the browser and Node share identical job rules', () => {
 
 test('generated discovery includes only final canonical public URLs and active job slugs', () => {
     const result = discovery.generateDiscovery();
-    assert.equal(result.jobs.length, 10);
+    assert.equal(result.jobs.length, 9);
     for (const entry of [...result.pages, ...result.jobs]) {
         assert.doesNotMatch(entry.url, /\.html(?:$|[?#])/);
         assert.doesNotMatch(entry.url, /\/job\/\d+$/);
         assert.doesNotMatch(entry.url, /\/(apply-job|apply-admission|dashboard|verify-candidate|job-details)$/);
     }
-    for (const id of [2, 3, 4, 5, 10, 12, 17, 18, 19, 21, 22, 23, 28, 29, 30, 31, 32]) assert.equal(result.jobs.some(entry => entry.url === 'https://planbcareers.in' + data.jobPath(byId(id))), false);
+    for (const id of [2, 3, 4, 5, 10, 12, 17, 18, 19, 21, 22, 23, 24, 28, 29, 30, 31, 32]) assert.equal(result.jobs.some(entry => entry.url === 'https://planbcareers.in' + data.jobPath(byId(id))), false);
     assert.ok(result.pages.some(entry => entry.url.endsWith('/jobs-vidarbha')));
     assert.ok(result.pages.some(entry => entry.url.endsWith('/resources/remote-job-safety')));
     const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8');
