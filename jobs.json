@@ -860,5 +860,109 @@
     "applicant_countries": [
       "IN"
     ]
+  },
+  {
+    "id": 39,
+    "title": "Customer Support Executive",
+    "company": "Not specified",
+    "location": "Remote",
+    "salary": "₹14,000 – ₹18,000 / month",
+    "type": "Work From Home",
+    "employment_type": "Full time",
+    "status": "Open",
+    "description": "Work From Home Customer Support Executive opening. Candidates will handle customer queries and provide professional customer support through assigned communication channels.\n\nWork & Shift Details:\n- Work Mode: Work From Home\n- Working Hours: 8 hours working + 1 hour break (Total shift: 9 hours)\n- Shift Type: Full-time, rotational shifts\n- Compensation: ₹14,000 – ₹18,000 per month\n- Equipment: Laptop mandatory\n\nEligibility:\n- Minimum 12th pass\n- Good verbal communication in Hindi and English\n- Freshers and experienced candidates are welcome\n- Laptop is mandatory\n- Must be comfortable with full-time rotational shifts",
+    "created_at": "2026-12-05 02:15:00",
+    "categories": [
+      "Work From Home Jobs",
+      "BPO & Customer Support",
+      "Freshers Jobs",
+      "Experienced Candidates"
+    ],
+    "work_mode": "Work From Home",
+    "experience_level": "Fresher / Experienced",
+    "qualification": "Minimum 12th Pass",
+    "languages": "English and Hindi",
+    "shifts": "9 Hours Total (8 Hours Working + 1 Hour Break) · Full-time Rotational Shifts",
+    "last_updated": "2026-12-05",
+    "industry_ids": [
+      "bpo"
+    ],
+    "accepts_freshers": true,
+    "experience_min": 0,
+    "publication_status": "published",
+    "applicant_countries": [
+      "IN"
+    ]
+  },
+  {
+    "id": 40,
+    "title": "Telesales Executive",
+    "company": "Not specified",
+    "location": "Remote",
+    "salary": "₹14,000 – ₹25,000 / month",
+    "type": "Work From Home",
+    "employment_type": "Full time",
+    "status": "Open",
+    "description": "Work From Home Telesales Executive opening. Candidates will communicate with potential customers over calls, explain products or services, handle customer queries and support sales conversions.\n\nWork & Shift Details:\n- Work Mode: Work From Home\n- Working Hours: 8 hours working + 1 hour break (Total shift: 9 hours)\n- Shift Type: Full-time, Day Shift\n- Compensation: ₹14,000 – ₹25,000 per month\n- Incentives: If applicable, as per company policy\n- Equipment: Laptop mandatory\n\nEligibility:\n- Minimum 12th Pass\n- Good communication in English and Hindi\n- Freshers and experienced candidates can apply\n- Laptop mandatory\n- Comfortable with full-time day shifts",
+    "created_at": "2026-12-05 02:24:00",
+    "categories": [
+      "Work From Home Jobs",
+      "Telecalling & Tele Sales",
+      "Sales & Business Development",
+      "Freshers Jobs",
+      "Experienced Candidates"
+    ],
+    "work_mode": "Work From Home",
+    "experience_level": "Fresher / Experienced",
+    "qualification": "Minimum 12th Pass",
+    "languages": "English and Hindi",
+    "shifts": "9 Hours Total (8 Hours Working + 1 Hour Break) · Full-time Day Shift",
+    "last_updated": "2026-12-05",
+    "industry_ids": [
+      "telecalling",
+      "sales"
+    ],
+    "accepts_freshers": true,
+    "experience_min": 0,
+    "publication_status": "published",
+    "applicant_countries": [
+      "IN"
+    ]
+  },
+  {
+    "id": 41,
+    "title": "Counsellor",
+    "company": "Not specified",
+    "location": "Remote",
+    "salary": "₹14,000 – ₹18,000 / month",
+    "type": "Work From Home",
+    "employment_type": "Full time",
+    "status": "Open",
+    "description": "Work From Home Counsellor opening for candidates with prior relevant experience.\n\nWork & Shift Details:\n- Work Mode: Work From Home\n- Working Hours: 8 hours working + 1 hour break (Total shift: 9 hours)\n- Shift Type: Full-time, Day Shift\n- Compensation: ₹14,000 – ₹18,000 per month\n- Incentives: If applicable, as per company policy\n- Equipment & Setup: Laptop mandatory, headset mandatory, good and stable internet connection\n\nKey Responsibilities:\n- Handle customer and student counselling enquiries\n- Explain relevant products, services and courses\n- Follow up with interested candidates\n- Maintain professional communication\n- Support enquiry conversion and customer engagement\n\nEligibility:\n- Minimum 12th Pass\n- Minimum 6 months of relevant work experience\n- Experience letter and salary slip are mandatory / compulsory\n- Good English and Hindi communication\n- Laptop, headset and stable internet required",
+    "created_at": "2026-12-05 02:28:00",
+    "categories": [
+      "Work From Home Jobs",
+      "Education & EdTech",
+      "Telecalling & Tele Sales",
+      "Sales & Business Development",
+      "Experienced Candidates"
+    ],
+    "work_mode": "Work From Home",
+    "experience_level": "6 Months+",
+    "qualification": "Minimum 12th Pass",
+    "languages": "English and Hindi",
+    "shifts": "9 Hours Total (8 Hours Working + 1 Hour Break) · Full-time Day Shift",
+    "last_updated": "2026-12-05",
+    "industry_ids": [
+      "education",
+      "telecalling",
+      "sales"
+    ],
+    "accepts_freshers": false,
+    "experience_min": 0.5,
+    "publication_status": "published",
+    "applicant_countries": [
+      "IN"
+    ]
   }
 ]
