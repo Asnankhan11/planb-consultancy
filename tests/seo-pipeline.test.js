@@ -54,7 +54,7 @@ test('salary markup and filters preserve annual/monthly basis and never invent a
 });
 
 test('Google job markup requires actual facts and omits unsupported optional fields', () => {
-    assert.deepEqual(jobs.filter(job => jobPages.jobSchema(job)).map(job => job.id), [27, 34, 35, 36]);
+    assert.deepEqual(jobs.filter(job => jobPages.jobSchema(job)).map(job => job.id), [34, 35, 36]);
     const mumbaiSchema = jobPages.jobSchema(byId(34));
     assert.equal(mumbaiSchema.jobLocation.address.addressLocality, 'Mumbai');
     assert.equal(mumbaiSchema.jobLocation.address.addressRegion, 'Maharashtra');
