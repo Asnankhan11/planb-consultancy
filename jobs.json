@@ -964,5 +964,33 @@
     "applicant_countries": [
       "IN"
     ]
+  },
+  {
+    "id": 42,
+    "title": "BPO Executive / Telecaller",
+    "company": "Not specified",
+    "location": "Remote",
+    "salary": "₹5,000 / month (Basic) + Performance Incentive up to ₹20,000 / month",
+    "type": "Work From Home",
+    "status": "Open",
+    "description": "Work From Home BPO Executive / Telecaller opening. Work can be done from a mobile phone.\n\nCompensation & Earning Structure:\n- Basic Salary: ₹5,000 / month\n- Performance Incentive: Up to ₹20,000 / month\n- Total Earning Potential: Up to ₹25,000 / month\n\nWork Mode & Schedule:\n- Work Mode: Work From Home\n- Device: Work From Mobile Phone\n- Working Time: 10:00 AM to 6:00 PM",
+    "created_at": "2026-12-09 16:06:00",
+    "categories": [
+      "Work From Home Jobs",
+      "BPO & Customer Support",
+      "Telecalling & Tele Sales"
+    ],
+    "work_mode": "Work From Home",
+    "shifts": "10:00 AM to 6:00 PM",
+    "last_updated": "2026-12-09",
+    "industry_ids": [
+      "bpo",
+      "telecalling"
+    ],
+    "accepts_freshers": false,
+    "publication_status": "published",
+    "applicant_countries": [
+      "IN"
+    ]
   }
 ]
