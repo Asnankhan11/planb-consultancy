@@ -757,27 +757,37 @@ test('new year offer 2027 funnel: coupon validation, duplicate prevention, payme
     }));
     assert.equal(dupReg.response.status,409);
 
-    // 6. Payment initiation without gateway keys -> honest unconfigured state (does not fake Paid)
-    const payInit=await request('/api/offer-2027/payments/initiate',json({registration_id:regId,amount:3000}));
-    assert.equal(payInit.response.status,201);
-    assert.equal(payInit.body.gatewayConfigured,false);
-    assert.equal(payInit.body.status,'Payment Initiated');
+    // 6. Direct bank transfer proof submission -> Verification Pending + duplicate UTR rejected
+    const paySub=await request('/api/offer-2027/payments/submit',json({
+        registration_id:regId,utr_number:'UTR4321987654',amount:3000,transaction_date:'2026-12-13',payment_type:'Initial'
+    }));
+    assert.equal(paySub.response.status,201);
+    assert.equal(paySub.body.status,'Verification Pending');
 
-    // 7. Admin CRM view, verified payment logging (3000 paid -> 3999 remaining), pipeline update & CSV export
+    const dupUtr=await request('/api/offer-2027/payments/submit',json({
+        registration_id:regId,utr_number:'UTR4321987654',amount:3000,transaction_date:'2026-12-13',payment_type:'Initial'
+    }));
+    assert.equal(dupUtr.response.status,409);
+
+    // 7. Admin CRM view, manual verification (3000 paid -> 3999 remaining), and second installment -> Fully Paid
     if (!cookie) {
         const login=await request('/api/admin/login',json({username:'test-admin',password:'test-password-123'}));
         cookie=login.response.headers.get('set-cookie').split(';')[0];
     }
-    const adminPay=await request('/api/admin/offer-2027/payments',{
+    const crmBefore=await request('/api/admin/offer-2027/registrations?q=Kiran&city=Akola',{headers:{Cookie:cookie}});
+    const pendingPay=crmBefore.body.payments.find(p=>p.utr_number==='UTR4321987654');
+    assert.ok(pendingPay);
+    const verifyRes=await request(`/api/admin/offer-2027/payments/${pendingPay.id}/verify`,{
         method:'POST',
         headers:{'Content-Type':'application/json',Cookie:cookie},
-        body:JSON.stringify({registration_id:regId,payment_type:'Initial',amount:3000,transaction_id:'UPI-2027-9900'})
+        body:JSON.stringify({action:'verify'})
     });
-    assert.equal(adminPay.response.status,201);
-    assert.equal(adminPay.body.registration.paid_amount,3000);
-    assert.equal(adminPay.body.registration.remaining_balance,3999);
-    assert.equal(adminPay.body.registration.payment_status,'Partially Paid');
-    assert.equal(adminPay.body.registration.pipeline_status,'Registered');
+    assert.equal(verifyRes.response.status,200);
+    assert.equal(verifyRes.body.registration.paid_amount,3000);
+    assert.equal(verifyRes.body.registration.remaining_balance,3999);
+    assert.equal(verifyRes.body.registration.payment_status,'Partially Paid');
+    assert.equal(verifyRes.body.registration.pipeline_status,'Registered');
+    assert.match(verifyRes.body.whatsappUrl,/wa\.me\/919420512501/);
 
     const crmList=await request('/api/admin/offer-2027/registrations?q=Kiran&city=Akola',{headers:{Cookie:cookie}});
     assert.equal(crmList.response.status,200);

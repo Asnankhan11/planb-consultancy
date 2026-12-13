@@ -40,7 +40,9 @@ const schema = [
     `CREATE TABLE IF NOT EXISTS offer_coupons (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, discount_amount REAL NOT NULL DEFAULT 3001, is_active INTEGER NOT NULL DEFAULT 1, expires_at TEXT, usage_count INTEGER NOT NULL DEFAULT 0, max_uses INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS offer_registrations (id INTEGER PRIMARY KEY AUTOINCREMENT, registration_id TEXT NOT NULL UNIQUE, full_name TEXT NOT NULL, mobile TEXT NOT NULL, whatsapp_number TEXT NOT NULL, email TEXT NOT NULL, dob TEXT NOT NULL, gender TEXT, city TEXT NOT NULL, state TEXT NOT NULL, highest_qualification TEXT NOT NULL, graduation_status TEXT NOT NULL, experience_type TEXT NOT NULL, total_experience TEXT NOT NULL, previous_company TEXT, preferred_job_type TEXT NOT NULL, preferred_work_mode TEXT NOT NULL, expected_salary TEXT NOT NULL, preferred_shift TEXT NOT NULL, laptop_available TEXT NOT NULL, internet_available TEXT NOT NULL, package_name TEXT NOT NULL DEFAULT 'New Year Career Launch 2027', regular_price REAL NOT NULL DEFAULT 10000, coupon_code TEXT, discount_amount REAL NOT NULL DEFAULT 0, final_price REAL NOT NULL DEFAULT 10000, initial_payment_due REAL NOT NULL DEFAULT 3000, paid_amount REAL NOT NULL DEFAULT 0, remaining_balance REAL NOT NULL DEFAULT 10000, payment_status TEXT NOT NULL DEFAULT 'Not Paid', pipeline_status TEXT NOT NULL DEFAULT 'New Registration', consent_accepted INTEGER NOT NULL DEFAULT 1, admin_notes TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
     `CREATE TABLE IF NOT EXISTS offer_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, receipt_id TEXT NOT NULL UNIQUE, registration_id TEXT NOT NULL, amount REAL NOT NULL, payment_type TEXT NOT NULL DEFAULT 'Initial', gateway TEXT NOT NULL DEFAULT 'razorpay', gateway_order_id TEXT, transaction_id TEXT, status TEXT NOT NULL DEFAULT 'Payment Initiated', notes TEXT, verified_by_admin_id INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, verified_at TEXT)`,
-    `CREATE TABLE IF NOT EXISTS offer_agreement_acceptances (id INTEGER PRIMARY KEY AUTOINCREMENT, registration_id TEXT NOT NULL, agreement_version TEXT NOT NULL, terms_version TEXT NOT NULL, refund_policy_version TEXT NOT NULL, accepted_at TEXT NOT NULL, package_price REAL NOT NULL, initial_payment_amount REAL NOT NULL, outstanding_balance REAL NOT NULL, coupon_code TEXT, acceptance_status TEXT NOT NULL DEFAULT 'Accepted', created_at TEXT DEFAULT CURRENT_TIMESTAMP)`
+    `CREATE TABLE IF NOT EXISTS offer_agreement_acceptances (id INTEGER PRIMARY KEY AUTOINCREMENT, registration_id TEXT NOT NULL, agreement_version TEXT NOT NULL, terms_version TEXT NOT NULL, refund_policy_version TEXT NOT NULL, accepted_at TEXT NOT NULL, package_price REAL NOT NULL, initial_payment_amount REAL NOT NULL, outstanding_balance REAL NOT NULL, coupon_code TEXT, acceptance_status TEXT NOT NULL DEFAULT 'Accepted', created_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS offer_bank_config (id INTEGER PRIMARY KEY CHECK (id = 1), account_holder TEXT NOT NULL, bank_name TEXT NOT NULL, account_number TEXT NOT NULL, ifsc_code TEXT NOT NULL, upi_id TEXT, branch TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1, updated_by_admin_id INTEGER, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)`,
+    `CREATE TABLE IF NOT EXISTS offer_audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, registration_id TEXT, payment_id INTEGER, admin_id INTEGER, action TEXT NOT NULL, details TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)`
 ];
 
 async function initialize() {
@@ -70,7 +72,11 @@ async function initialize() {
         'ALTER TABLE offer_registrations ADD COLUMN refund_deduction_amount REAL NOT NULL DEFAULT 0',
         'ALTER TABLE offer_registrations ADD COLUMN refundable_amount REAL NOT NULL DEFAULT 0',
         "ALTER TABLE offer_registrations ADD COLUMN refund_status TEXT NOT NULL DEFAULT 'None'",
-        'ALTER TABLE offer_registrations ADD COLUMN refund_notes TEXT'
+        'ALTER TABLE offer_registrations ADD COLUMN refund_notes TEXT',
+        'ALTER TABLE offer_payments ADD COLUMN utr_number TEXT',
+        'ALTER TABLE offer_payments ADD COLUMN transaction_date TEXT',
+        'ALTER TABLE offer_payments ADD COLUMN proof_file_id TEXT',
+        'ALTER TABLE offer_payments ADD COLUMN rejection_reason TEXT'
     ]) {
         try { await db.execute(sql); } catch (error) { if (!/duplicate column/i.test(error.message)) throw error; }
     }

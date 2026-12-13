@@ -1409,7 +1409,7 @@ const OFFER_PIPELINE_STAGES = [
   'Interview Preparation', 'Interview Alignment', 'Interview Scheduled',
   'Selected', 'Joined', 'Closed'
 ];
-const OFFER_PAYMENT_STATUSES = ['Not Paid', 'Payment Pending', 'Payment Initiated', 'Partially Paid', 'Fully Paid', 'Failed', 'Refund Requested', 'Refund Under Review', 'Refund Approved', 'Refund Processed', 'Refunded'];
+const OFFER_PAYMENT_STATUSES = ['Not Paid', 'Payment Pending', 'Verification Pending', 'Partially Paid', 'Fully Paid', 'Rejected', 'Refund Requested', 'Refund Under Review', 'Refund Approved', 'Refund Processed', 'Refunded'];
 const OFFER_AGREEMENT_VERSION = 'NY2027-V1.0';
 const OFFER_TERMS_VERSION = 'NY2027-TERMS-V1.0';
 const OFFER_REFUND_VERSION = 'NY2027-REFUND-V1.0';
@@ -1557,101 +1557,193 @@ app.get('/api/offer-2027/registrations/:registrationId', asyncRoute(async (req, 
   await requireStorage();
   const reg = await first('SELECT * FROM offer_registrations WHERE UPPER(registration_id)=?', [regId]);
   if (!reg) throw httpError(404, 'Registration not found.');
-  const payments = await rows('SELECT receipt_id, amount, payment_type, gateway, transaction_id, status, created_at, verified_at FROM offer_payments WHERE UPPER(registration_id)=? ORDER BY id DESC', [regId]);
+  const payments = await rows('SELECT receipt_id, amount, payment_type, gateway, utr_number, transaction_date, transaction_id, status, rejection_reason, created_at, verified_at FROM offer_payments WHERE UPPER(registration_id)=? ORDER BY id DESC', [regId]);
   const { admin_notes, ...publicReg } = reg;
-  res.json({ registration: publicReg, payments, whatsappUrl: buildOfferWhatsAppUrl(reg) });
+  const bankConfig = await getOfferBankConfig();
+  res.json({
+    registration: publicReg,
+    payments,
+    bankDetails: bankConfig.configured ? {
+      accountHolder: bankConfig.accountHolder,
+      bankName: bankConfig.bankName,
+      accountNumber: bankConfig.accountNumber,
+      ifscCode: bankConfig.ifscCode,
+      upiId: bankConfig.upiId,
+      branch: bankConfig.branch
+    } : null,
+    bankConfigured: bankConfig.configured,
+    whatsappUrl: reg.paid_amount > 0 ? buildOfferWhatsAppUrl(reg) : null
+  });
 }));
 
-app.post('/api/offer-2027/payments/initiate', offerFunnelLimit, asyncRoute(async (req, res) => {
+async function getOfferBankConfig() {
+  const row = await first('SELECT * FROM offer_bank_config WHERE id = 1 AND is_active = 1');
+  if (row && row.account_number && row.ifsc_code) {
+    return {
+      configured: true,
+      source: 'database',
+      accountHolder: row.account_holder,
+      bankName: row.bank_name,
+      accountNumber: row.account_number,
+      ifscCode: row.ifsc_code,
+      upiId: row.upi_id || '',
+      branch: row.branch
+    };
+  }
+  const accountNumber = process.env.OFFER_BANK_ACCOUNT_NUMBER || '';
+  const ifscCode = process.env.OFFER_BANK_IFSC || '';
+  if (accountNumber && ifscCode) {
+    return {
+      configured: true,
+      source: 'env',
+      accountHolder: process.env.OFFER_BANK_ACCOUNT_HOLDER || 'Plan B Careers',
+      bankName: process.env.OFFER_BANK_NAME || 'Bank of Baroda',
+      accountNumber,
+      ifscCode,
+      upiId: process.env.OFFER_BANK_UPI_ID || '',
+      branch: process.env.OFFER_BANK_BRANCH || 'Akola'
+    };
+  }
+  return { configured: false, source: 'none' };
+}
+
+async function logOfferAudit(registrationId, paymentId, adminId, action, details) {
+  await db.query(
+    'INSERT INTO offer_audit_logs (registration_id, payment_id, admin_id, action, details) VALUES (?, ?, ?, ?, ?)',
+    [registrationId || null, paymentId || null, adminId || null, action, details ? String(details).slice(0, 1000) : null]
+  );
+}
+
+app.post('/api/offer-2027/payments/submit', offerFunnelLimit, upload.single('proof'), asyncRoute(async (req, res) => {
   const regId = required(req.body.registration_id, 'Registration ID', 40).toUpperCase();
+  const utr = required(req.body.utr_number, 'UTR / Reference Number', 40).toUpperCase().replace(/\s+/g, '');
+  if (!/^[A-Z0-9-]{6,40}$/.test(utr)) throw httpError(400, 'Enter a valid UTR / transaction reference number (6-40 alphanumeric characters).');
+  const amount = Number(req.body.amount || 0);
+  if (!Number.isFinite(amount) || amount <= 0) throw httpError(400, 'Enter a valid positive payment amount.');
+  const transactionDate = required(req.body.transaction_date, 'Transaction Date', 30);
+  const paymentType = enumValue(req.body.payment_type, ['Initial', 'Installment'], 'Initial');
+
   await requireStorage();
   const reg = await first('SELECT * FROM offer_registrations WHERE UPPER(registration_id)=?', [regId]);
   if (!reg) throw httpError(404, 'Registration not found.');
   if (reg.payment_status === 'Fully Paid') throw httpError(409, 'This registration is already fully paid.');
-
-  const amount = Math.min(Number(reg.remaining_balance || OFFER_INITIAL_PAYMENT), Number(req.body.amount || OFFER_INITIAL_PAYMENT));
-  if (!Number.isFinite(amount) || amount <= 0) throw httpError(400, 'Invalid payment amount.');
-
-  const receiptId = 'RCP-2027-' + crypto.randomBytes(4).toString('hex').toUpperCase();
-  const keyId = process.env.RAZORPAY_KEY_ID || '';
-  const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
-
-  if (keyId && keySecret) {
-    const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
-    const orderRes = await fetch('https://api.razorpay.com/v1/orders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Basic ${auth}` },
-      body: JSON.stringify({ amount: Math.round(amount * 100), currency: 'INR', receipt: receiptId, notes: { registration_id: regId } }),
-      signal: AbortSignal.timeout(12000)
-    });
-    const orderData = await orderRes.json().catch(() => ({}));
-    if (!orderRes.ok || !orderData.id) throw httpError(502, 'Unable to create Razorpay payment order.');
-    await db.query(
-      "INSERT INTO offer_payments (receipt_id, registration_id, amount, payment_type, gateway, gateway_order_id, status) VALUES (?, ?, ?, 'Initial', 'razorpay', ?, 'Payment Initiated')",
-      [receiptId, regId, amount, orderData.id]
-    );
-    await db.query("UPDATE offer_registrations SET payment_status='Payment Initiated', pipeline_status='Payment Pending' WHERE UPPER(registration_id)=? AND payment_status='Not Paid'", [regId]);
-    return res.status(201).json({ gatewayConfigured: true, gateway: 'razorpay', keyId, orderId: orderData.id, amount, currency: 'INR', receiptId });
+  if (amount > Number(reg.remaining_balance || reg.final_price)) {
+    throw httpError(400, `Payment amount cannot exceed remaining balance (₹${reg.remaining_balance}).`);
   }
 
-  await db.query(
-    "INSERT INTO offer_payments (receipt_id, registration_id, amount, payment_type, gateway, status, notes) VALUES (?, ?, ?, 'Initial', 'unconfigured', 'Payment Initiated', 'Payment gateway credentials not configured.')",
-    [receiptId, regId, amount]
+  const dupUtr = await first("SELECT id, registration_id FROM offer_payments WHERE UPPER(utr_number)=? AND status != 'Rejected'", [utr]);
+  if (dupUtr) throw httpError(409, `This UTR / reference number (${utr}) has already been submitted.`);
+
+  let proofFileId = null;
+  if (req.file) {
+    const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/webp', 'application/pdf']);
+    if (!allowedMimes.has(req.file.mimetype)) throw httpError(400, 'Payment proof must be a PNG, JPG, WEBP, or PDF file.');
+    proofFileId = 'prf_' + crypto.randomBytes(12).toString('hex');
+    const safeName = `${regId}-${utr}.${req.file.mimetype === 'application/pdf' ? 'pdf' : req.file.mimetype.split('/')[1]}`;
+    await db.query(
+      'INSERT INTO stored_files (id, bytes, mime_type, filename, private) VALUES (?, ?, ?, ?, 1)',
+      [proofFileId, req.file.buffer, req.file.mimetype, safeName]
+    );
+  }
+
+  const receiptId = 'RCP-2027-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+  const payRes = await db.query(
+    `INSERT INTO offer_payments (receipt_id, registration_id, amount, payment_type, gateway, utr_number, transaction_id, transaction_date, proof_file_id, status)
+     VALUES (?, ?, ?, ?, 'bank-transfer', ?, ?, ?, ?, 'Verification Pending')`,
+    [receiptId, regId, amount, paymentType, utr, utr, transactionDate, proofFileId]
   );
-  await db.query("UPDATE offer_registrations SET payment_status='Payment Initiated', pipeline_status='Payment Pending' WHERE UPPER(registration_id)=? AND payment_status='Not Paid'", [regId]);
+  await db.query(
+    "UPDATE offer_registrations SET payment_status='Verification Pending', pipeline_status=CASE WHEN pipeline_status='New Registration' THEN 'Payment Pending' ELSE pipeline_status END WHERE UPPER(registration_id)=? AND payment_status IN ('Not Paid', 'Payment Pending')",
+    [regId]
+  );
+  await logOfferAudit(regId, Number(payRes.lastInsertRowid || 0) || null, null, 'PAYMENT_SUBMITTED', `Amount: ₹${amount}, UTR: ${utr}`);
+
   res.status(201).json({
-    gatewayConfigured: false,
+    success: true,
     receiptId,
+    status: 'Verification Pending',
+    utr_number: utr,
     amount,
-    currency: 'INR',
-    status: 'Payment Initiated',
-    message: 'Payment gateway credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured yet. Your registration is saved as Payment Initiated; no payment has been processed.'
+    message: 'Payment proof submitted for manual verification. Your registration will be confirmed once verified against our bank account.'
   });
 }));
 
-app.post('/api/offer-2027/payments/verify', offerFunnelLimit, asyncRoute(async (req, res) => {
-  const keySecret = process.env.RAZORPAY_KEY_SECRET || '';
-  if (!keySecret) throw httpError(503, 'Payment gateway verification is not configured.');
-  const regId = required(req.body.registration_id, 'Registration ID', 40).toUpperCase();
-  const orderId = required(req.body.razorpay_order_id, 'Order ID', 100);
-  const paymentId = required(req.body.razorpay_payment_id, 'Payment ID', 100);
-  const signature = required(req.body.razorpay_signature, 'Signature', 200);
-
+app.get('/api/admin/offer-2027/bank-config', verifyToken, asyncRoute(async (req, res) => {
   await requireStorage();
-  const payRow = await first('SELECT * FROM offer_payments WHERE UPPER(registration_id)=? AND gateway_order_id=?', [regId, orderId]);
-  if (!payRow) throw httpError(404, 'Matching initiated payment order not found.');
-
-  const expected = crypto.createHmac('sha256', keySecret).update(`${orderId}|${paymentId}`).digest('hex');
-  const validSig = signature.length === expected.length && crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
-  if (!validSig) {
-    await db.query("UPDATE offer_payments SET status='Failed', transaction_id=?, notes='Invalid HMAC signature' WHERE id=?", [paymentId, payRow.id]);
-    await db.query("UPDATE offer_registrations SET payment_status='Failed' WHERE UPPER(registration_id)=? AND paid_amount=0", [regId]);
-    throw httpError(400, 'Payment signature verification failed.');
-  }
-
-  const now = new Date().toISOString();
-  await db.query("UPDATE offer_payments SET status='Verified', transaction_id=?, verified_at=? WHERE id=?", [paymentId, now, payRow.id]);
-  const reg = await first('SELECT * FROM offer_registrations WHERE UPPER(registration_id)=?', [regId]);
-  const newPaid = Number(reg.paid_amount || 0) + Number(payRow.amount || 0);
-  const newRem = Math.max(0, Number(reg.final_price) - newPaid);
-  const newStatus = newRem <= 0 ? 'Fully Paid' : 'Partially Paid';
-  await db.query(
-    "UPDATE offer_registrations SET paid_amount=?, remaining_balance=?, payment_status=?, pipeline_status='Registered' WHERE id=?",
-    [newPaid, newRem, newStatus, reg.id]
-  );
-  const updated = await first('SELECT * FROM offer_registrations WHERE id=?', [reg.id]);
-  res.json({ success: true, receiptId: payRow.receipt_id, registration: updated, whatsappUrl: buildOfferWhatsAppUrl(updated) });
+  const config = await getOfferBankConfig();
+  res.json(config);
 }));
 
-app.post('/api/offer-2027/payments/webhook', asyncRoute(async (req, res) => {
-  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || '';
-  if (!webhookSecret) return res.status(503).json({ error: 'Webhook secret not configured.' });
-  const sig = String(req.headers['x-razorpay-signature'] || '');
-  const expected = crypto.createHmac('sha256', webhookSecret).update(JSON.stringify(req.body || {})).digest('hex');
-  if (!sig || sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
-    return res.status(400).json({ error: 'Invalid webhook signature.' });
+app.put('/api/admin/offer-2027/bank-config', verifyToken, sameOrigin, asyncRoute(async (req, res) => {
+  await requireStorage();
+  const account_holder = required(req.body.account_holder || 'Plan B Careers', 'Account holder', 120);
+  const bank_name = required(req.body.bank_name || 'Bank of Baroda', 'Bank name', 120);
+  const account_number = required(req.body.account_number, 'Account number', 40).replace(/\s+/g, '');
+  const ifsc_code = required(req.body.ifsc_code, 'IFSC code', 20).toUpperCase().replace(/\s+/g, '');
+  const upi_id = text(req.body.upi_id, 100);
+  const branch = required(req.body.branch || 'Akola', 'Branch', 100);
+  await db.query(
+    `INSERT INTO offer_bank_config (id, account_holder, bank_name, account_number, ifsc_code, upi_id, branch, is_active, updated_by_admin_id, updated_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, 1, ?, CURRENT_TIMESTAMP)
+     ON CONFLICT(id) DO UPDATE SET account_holder=excluded.account_holder, bank_name=excluded.bank_name, account_number=excluded.account_number, ifsc_code=excluded.ifsc_code, upi_id=excluded.upi_id, branch=excluded.branch, is_active=1, updated_by_admin_id=excluded.updated_by_admin_id, updated_at=CURRENT_TIMESTAMP`,
+    [account_holder, bank_name, account_number, ifsc_code, upi_id, branch, req.adminId]
+  );
+  await logOfferAudit(null, null, req.adminId, 'BANK_CONFIG_UPDATED', `Updated ${bank_name} (${branch}) IFSC ${ifsc_code}`);
+  res.json({ success: true, message: 'Bank configuration saved.' });
+}));
+
+app.get('/api/admin/offer-2027/proofs/:fileId', verifyToken, asyncRoute(async (req, res) => {
+  await requireStorage();
+  const fileId = required(req.params.fileId, 'File ID', 64);
+  const file = await first('SELECT bytes, mime_type, filename FROM stored_files WHERE id=?', [fileId]);
+  if (!file) throw httpError(404, 'Proof file not found.');
+  res.setHeader('Content-Type', file.mime_type || 'application/octet-stream');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Disposition', `inline; filename="${String(file.filename || 'proof').replace(/[^a-zA-Z0-9._-]/g, '_')}"`);
+  res.send(Buffer.from(file.bytes));
+}));
+
+app.post('/api/admin/offer-2027/payments/:id/verify', verifyToken, sameOrigin, asyncRoute(async (req, res) => {
+  await requireStorage();
+  const id = positiveId(req.params.id);
+  const payRow = await first('SELECT * FROM offer_payments WHERE id=?', [id]);
+  if (!payRow) throw httpError(404, 'Payment record not found.');
+  const action = enumValue(req.body.action, ['verify', 'reject'], 'verify');
+  const now = new Date().toISOString();
+
+  if (action === 'reject') {
+    const reason = required(req.body.rejection_reason, 'Rejection reason', 300);
+    await db.query(
+      "UPDATE offer_payments SET status='Rejected', rejection_reason=?, verified_by_admin_id=?, verified_at=? WHERE id=?",
+      [reason, req.adminId, now, id]
+    );
+    await logOfferAudit(payRow.registration_id, id, req.adminId, 'PAYMENT_REJECTED', `UTR ${payRow.utr_number || payRow.transaction_id}: ${reason}`);
+    const reg = await first('SELECT * FROM offer_registrations WHERE UPPER(registration_id)=?', [payRow.registration_id.toUpperCase()]);
+    return res.json({ success: true, status: 'Rejected', registration: reg });
   }
-  res.json({ received: true });
+
+  if (payRow.status === 'Verified') {
+    const existingReg = await first('SELECT * FROM offer_registrations WHERE UPPER(registration_id)=?', [payRow.registration_id.toUpperCase()]);
+    return res.json({ success: true, duplicate: true, registration: existingReg, whatsappUrl: buildOfferWhatsAppUrl(existingReg) });
+  }
+
+  await db.query(
+    "UPDATE offer_payments SET status='Verified', verified_by_admin_id=?, verified_at=? WHERE id=?",
+    [req.adminId, now, id]
+  );
+  const reg = await first('SELECT * FROM offer_registrations WHERE UPPER(registration_id)=?', [payRow.registration_id.toUpperCase()]);
+  const sumRow = await first("SELECT COALESCE(SUM(amount), 0) AS total_paid FROM offer_payments WHERE UPPER(registration_id)=? AND status='Verified' AND payment_type != 'Refund'", [payRow.registration_id.toUpperCase()]);
+  const verifiedPaid = Number(sumRow?.total_paid || 0);
+  const newRem = Math.max(0, Number(reg.final_price) - verifiedPaid);
+  const newStatus = newRem <= 0 ? 'Fully Paid' : 'Partially Paid';
+  const nextStage = ['New Registration', 'Payment Pending'].includes(reg.pipeline_status) ? 'Registered' : reg.pipeline_status;
+  await db.query(
+    'UPDATE offer_registrations SET paid_amount=?, remaining_balance=?, payment_status=?, pipeline_status=? WHERE id=?',
+    [verifiedPaid, newRem, newStatus, nextStage, reg.id]
+  );
+  await logOfferAudit(payRow.registration_id, id, req.adminId, 'PAYMENT_VERIFIED', `Verified ₹${payRow.amount} (UTR: ${payRow.utr_number || payRow.transaction_id})`);
+  const updated = await first('SELECT * FROM offer_registrations WHERE id=?', [reg.id]);
+  res.json({ success: true, status: 'Verified', registration: updated, whatsappUrl: buildOfferWhatsAppUrl(updated) });
 }));
 
 app.get('/api/admin/offer-2027/registrations', verifyToken, asyncRoute(async (req, res) => {
@@ -1670,7 +1762,8 @@ app.get('/api/admin/offer-2027/registrations', verifyToken, asyncRoute(async (re
   const where = clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
   const registrations = await rows(`SELECT * FROM offer_registrations ${where} ORDER BY id DESC LIMIT 300`, args);
   const payments = await rows('SELECT * FROM offer_payments ORDER BY id DESC LIMIT 500');
-  res.json({ registrations, payments, pipelineStages: OFFER_PIPELINE_STAGES, paymentStatuses: OFFER_PAYMENT_STATUSES });
+  const auditLogs = await rows('SELECT * FROM offer_audit_logs ORDER BY id DESC LIMIT 200');
+  res.json({ registrations, payments, auditLogs, pipelineStages: OFFER_PIPELINE_STAGES, paymentStatuses: OFFER_PAYMENT_STATUSES });
 }));
 
 app.put('/api/admin/offer-2027/registrations/:id', verifyToken, sameOrigin, asyncRoute(async (req, res) => {

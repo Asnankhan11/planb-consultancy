@@ -81,9 +81,18 @@
 
     document.getElementById('crmPaymentsTable').innerHTML = paysCache.length ? `
       <table class="academy-table">
-        <thead><tr><th>Receipt</th><th>Reg ID</th><th>Type</th><th>Amount</th><th>Transaction ID</th><th>Status</th></tr></thead>
+        <thead><tr><th>Receipt</th><th>Reg ID</th><th>Type</th><th>Amount</th><th>UTR / Ref</th><th>Proof</th><th>Status</th><th>Verify</th></tr></thead>
         <tbody>${paysCache.map(p => `
-          <tr><td><code>${esc(p.receipt_id)}</code></td><td><code>${esc(p.registration_id)}</code></td><td>${esc(p.payment_type)}</td><td>₹${esc(p.amount)}</td><td><code>${esc(p.transaction_id || '-')}</code></td><td><span class="badge">${esc(p.status)}</span></td></tr>
+          <tr>
+            <td><code>${esc(p.receipt_id)}</code></td>
+            <td><code>${esc(p.registration_id)}</code></td>
+            <td>${esc(p.payment_type)}</td>
+            <td>₹${esc(p.amount)}</td>
+            <td><code>${esc(p.utr_number || p.transaction_id || '-')}</code><br><small>${esc(p.transaction_date || '')}</small></td>
+            <td>${p.proof_file_id ? `<a href="/api/admin/offer-2027/proofs/${esc(p.proof_file_id)}" target="_blank" rel="noopener">View Proof</a>` : '<small>None</small>'}</td>
+            <td><span class="badge">${esc(p.status)}</span>${p.rejection_reason ? `<br><small>${esc(p.rejection_reason)}</small>` : ''}</td>
+            <td>${p.status === 'Verification Pending' ? `<button type="button" class="button button-primary" data-verify-pay="${esc(p.id)}">Verify</button> <button type="button" class="button button-outline" data-reject-pay="${esc(p.id)}">Reject</button>` : '<small>—</small>'}</td>
+          </tr>
         `).join('')}</tbody>
       </table>
     ` : '<p class="small-note">No payments logged yet.</p>';
@@ -202,6 +211,30 @@
         body: JSON.stringify({ discount_amount: Number(btn.dataset.discount), is_active: btn.dataset.active === '1', expires_at: btn.dataset.exp || null })
       });
       showStatus('Coupon status updated.', 'success');
+      await loadCrmData();
+    } catch (err) { showStatus(err.message, 'error'); }
+  });
+
+  document.getElementById('crmPaymentsTable')?.addEventListener('click', async e => {
+    const vBtn = e.target.closest('[data-verify-pay]');
+    const rBtn = e.target.closest('[data-reject-pay]');
+    if (!vBtn && !rBtn) return;
+    try {
+      if (vBtn) {
+        const res = await api(`/api/admin/offer-2027/payments/${vBtn.dataset.verifyPay}/verify`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'verify' })
+        });
+        showStatus(`Payment verified. Status: ${res.registration?.payment_status || 'Verified'}.`, 'success');
+      } else if (rBtn) {
+        const reason = window.prompt('Enter rejection reason:');
+        if (!reason || !reason.trim()) return;
+        await api(`/api/admin/offer-2027/payments/${rBtn.dataset.rejectPay}/verify`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'reject', rejection_reason: reason.trim() })
+        });
+        showStatus('Payment rejected.', 'success');
+      }
       await loadCrmData();
     } catch (err) { showStatus(err.message, 'error'); }
   });
