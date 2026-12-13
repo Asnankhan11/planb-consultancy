@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New Year Offer 2027 CRM | Plan B Careers Admin</title>
+  <meta name="description" content="Protected Plan B Careers CRM for New Year Career Launch Offer 2027 registrations, payments, coupons, and pipeline management.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="canonical" href="https://planbcareers.in/admin/new-year-offer">
+  <link rel="icon" type="image/png" href="/icon.png">
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/white-theme.css">
+</head>
+<body class="page-admin">
+  <main id="main-content" class="section">
+    <div class="page-shell">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">Plan B Careers · Staff CRM</span>
+          <h1>New Year Career Launch 2027 CRM</h1>
+          <p>Manage candidate registrations, ₹3,000 initial / ₹3,999 EMI payments, NEWYEAR2027 coupons, 10-stage pipeline, and CSV export.</p>
+        </div>
+        <div class="actions">
+          <a href="/admin/index.html" class="button button-outline">Admin Home</a>
+          <a href="/new-year-offer" class="button button-outline">View Offer Page</a>
+          <button id="logoutBtn" type="button" class="button button-outline" hidden>Sign out</button>
+        </div>
+      </div>
+
+      <p id="statusMessage" class="notice" role="status" aria-live="polite" hidden></p>
+
+      <section id="loginPanel" class="surface-card academy-admin-login" aria-label="Staff sign in">
+        <h2>Staff sign in required</h2>
+        <form id="loginForm" class="mt-4" novalidate>
+          <div class="field"><label for="username">Username</label><input id="username" name="username" type="text" required autocomplete="username"></div>
+          <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password"></div>
+          <button type="submit" class="button academy-btn-navy">Sign in</button>
+        </form>
+      </section>
+
+      <section id="workspace" hidden aria-label="New Year Offer 2027 CRM Workspace">
+        <nav aria-label="Offer CRM sections" class="flex flex-wrap gap-3 mb-6">
+          <button type="button" class="button" data-crm-view="registrations" aria-pressed="true">Registrations (<span id="countRegs">0</span>)</button>
+          <button type="button" class="button button-outline" data-crm-view="payments" aria-pressed="false">Payments &amp; Receipts (<span id="countPays">0</span>)</button>
+          <button type="button" class="button button-outline" data-crm-view="coupons" aria-pressed="false">Coupons (<span id="countCoupons">0</span>)</button>
+          <button type="button" id="exportCsvBtn" class="button button-outline">Export CSV</button>
+        </nav>
+
+        <section id="viewRegistrations">
+          <div class="surface-card mb-6">
+            <form id="crmFilterForm" class="form-grid">
+              <div class="field"><label for="fSearch">Search Name / Mobile / Reg ID</label><input id="fSearch" type="search" placeholder="Search..."></div>
+              <div class="field"><label for="fPayStatus">Payment Status</label><select id="fPayStatus"><option value="">All</option><option value="Not Paid">Not Paid</option><option value="Payment Initiated">Payment Initiated</option><option value="Partially Paid">Partially Paid</option><option value="Fully Paid">Fully Paid</option><option value="Failed">Failed</option><option value="Refunded">Refunded</option></select></div>
+              <div class="field"><label for="fJobType">Job Type</label><select id="fJobType"><option value="">All</option><option value="Full-Time">Full-Time</option><option value="Part-Time">Part-Time</option></select></div>
+              <div class="field"><label for="fCity">City</label><input id="fCity" type="text" placeholder="e.g. Akola"></div>
+              <div class="field"><label for="fStage">Pipeline Stage</label><select id="fStage"><option value="">All</option><option value="New Registration">New Registration</option><option value="Payment Pending">Payment Pending</option><option value="Registered">Registered</option><option value="Counselling">Counselling</option><option value="Interview Preparation">Interview Preparation</option><option value="Interview Alignment">Interview Alignment</option><option value="Interview Scheduled">Interview Scheduled</option><option value="Selected">Selected</option><option value="Joined">Joined</option><option value="Closed">Closed</option></select></div>
+              <div class="field" style="display:flex;align-items:flex-end"><button type="submit" class="button academy-btn-navy">Apply Filters</button></div>
+            </form>
+          </div>
+
+          <div class="surface-card">
+            <div id="crmRegsTable" class="academy-table-wrap"><p>Loading registrations…</p></div>
+          </div>
+
+          <div id="crmEditorCard" class="surface-card mt-6" hidden>
+            <h2>Update Candidate Pipeline &amp; Record Payment</h2>
+            <p id="editorRegSummary" class="small-note"></p>
+            <div class="academy-admin-grid mt-3">
+              <form id="pipelineForm">
+                <input id="editRegId" type="hidden">
+                <div class="field"><label for="editStage">Pipeline Stage</label><select id="editStage"><option value="New Registration">New Registration</option><option value="Payment Pending">Payment Pending</option><option value="Registered">Registered</option><option value="Counselling">Counselling</option><option value="Interview Preparation">Interview Preparation</option><option value="Interview Alignment">Interview Alignment</option><option value="Interview Scheduled">Interview Scheduled</option><option value="Selected">Selected</option><option value="Joined">Joined</option><option value="Closed">Closed</option></select></div>
+                <div class="field"><label for="editNotes">Admin Notes</label><textarea id="editNotes" rows="3"></textarea></div>
+                <button type="submit" class="button academy-btn-navy">Save Pipeline Stage</button>
+              </form>
+              <form id="adminPayForm">
+                <input id="payRegCode" type="hidden">
+                <div class="academy-form-row">
+                  <div class="field"><label for="payType">Payment Type</label><select id="payType"><option value="Initial">Initial (₹3,000)</option><option value="Installment">Remaining Installment</option><option value="Refund">Refund</option></select></div>
+                  <div class="field"><label for="payAmount">Amount (₹)</label><input id="payAmount" type="number" min="1" value="3000" required></div>
+                </div>
+                <div class="field"><label for="payTxn">Transaction Reference *</label><input id="payTxn" type="text" required placeholder="UPI / Bank / Gateway Ref"></div>
+                <button type="submit" class="button academy-btn-gold">Record Verified Payment</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <section id="viewPayments" hidden>
+          <div class="surface-card">
+            <h2>Payment History &amp; Receipts</h2>
+            <div id="crmPaymentsTable" class="academy-table-wrap mt-3"><p>Loading payments…</p></div>
+          </div>
+        </section>
+
+        <section id="viewCoupons" hidden>
+          <div class="academy-admin-grid">
+            <div class="surface-card">
+              <h2>Create Coupon</h2>
+              <form id="couponForm" class="mt-3">
+                <div class="field"><label for="cCode">Code *</label><input id="cCode" type="text" required maxlength="40" placeholder="NEWYEAR2027"></div>
+                <div class="field"><label for="cDiscount">Discount (₹) *</label><input id="cDiscount" type="number" min="1" max="9000" value="3001" required></div>
+                <div class="field"><label for="cExpiry">Expiry Date (ISO / Optional)</label><input id="cExpiry" type="text" placeholder="2027-02-28T23:59:59Z"></div>
+                <button type="submit" class="button academy-btn-navy">Save Coupon</button>
+              </form>
+            </div>
+            <div class="surface-card">
+              <h2>Active &amp; Past Coupons</h2>
+              <div id="crmCouponsTable" class="academy-table-wrap mt-3"></div>
+            </div>
+          </div>
+        </section>
+      </section>
+    </div>
+  </main>
+  <script src="/js/new-year-admin.js" defer></script>
+</body>
+</html>

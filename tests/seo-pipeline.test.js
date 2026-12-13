@@ -165,3 +165,80 @@ test('regeneration is reproducible for unchanged sources', () => {
     jobPages.generateJobPages(); hubs.generateCategoryPages(); discovery.generateDiscovery();
     assert.equal(digest(), before);
 });
+
+test('interview academy landing page, dashboard, navigation, and discovery meet Sprint 1 criteria', () => {
+    const academyData = require('../lib/academy-data');
+    const landingHtml = fs.readFileSync(path.join(ROOT, 'interview-preparation.html'), 'utf8');
+    const dashHtml = fs.readFileSync(path.join(ROOT, 'dashboard', 'interview-academy.html'), 'utf8');
+    const adminHtml = fs.readFileSync(path.join(ROOT, 'admin', 'interview-academy.html'), 'utf8');
+
+    assert.match(landingHtml, /Get Interview Ready\. Practice with Confidence\./);
+    assert.match(landingHtml, /Start Practising/);
+    assert.match(landingHtml, /Explore Courses/);
+    assert.match(landingHtml, /AI Mock Interview/);
+    assert.match(landingHtml, /Text &amp; Voice/);
+    assert.match(landingHtml, />Interview Academy<\/a>/);
+    for (const cat of academyData.COURSE_CATEGORIES) assert.ok(landingHtml.includes(academyData.escapeHtml(cat)), `Missing course category: ${cat}`);
+    for (const qCat of academyData.QUESTION_CATEGORIES) assert.ok(landingHtml.includes(academyData.escapeHtml(qCat)), `Missing question category: ${qCat}`);
+
+    assert.match(dashHtml, /noindex,follow/);
+    assert.match(dashHtml, /Profile Completion/);
+    assert.match(dashHtml, /Interview Prep Progress/);
+    assert.match(dashHtml, /Recommended Learning Modules/);
+    assert.match(dashHtml, /Sample/);
+
+    assert.match(adminHtml, /noindex, nofollow/);
+    assert.match(adminHtml, /Interview Academy Admin/);
+
+    const context = vm.createContext({});
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'lib', 'academy-data.js'), 'utf8'), context);
+    assert.equal(context.PlanBAcademyData.COURSE_CATEGORIES.length, 8);
+    assert.equal(context.PlanBAcademyData.QUESTION_CATEGORIES.length, 7);
+    assert.equal(context.PlanBAcademyData.filterCourses(academyData.INITIAL_COURSES, { category: 'Voice Process Training' }).length, 1);
+    assert.ok(context.PlanBAcademyData.filterQuestions(academyData.INITIAL_QUESTIONS, { category: 'HR Questions', q: 'salary' }).length >= 1);
+
+    const sitemap = fs.readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8');
+    assert.match(sitemap, /https:\/\/planbcareers\.in\/interview-preparation<\/loc>/);
+    assert.doesNotMatch(sitemap, /\/dashboard\/interview-academy/);
+    assert.doesNotMatch(sitemap, /\/admin\/interview-academy/);
+    assert.doesNotMatch(sitemap, /\/verify-certificate/);
+});
+
+test('sprint 2 free/premium markers, certificate verification page, and zero answer-key leaks in client assets', () => {
+    const landingHtml = fs.readFileSync(path.join(ROOT, 'interview-preparation.html'), 'utf8');
+    const dashHtml = fs.readFileSync(path.join(ROOT, 'dashboard', 'interview-academy.html'), 'utf8');
+    const verifyHtml = fs.readFileSync(path.join(ROOT, 'verify-certificate.html'), 'utf8');
+    const publicAcademyJs = fs.readFileSync(path.join(ROOT, 'lib', 'academy-data.js'), 'utf8');
+
+    assert.match(landingHtml, /Free Courses/);
+    assert.match(landingHtml, /Premium Courses/);
+    assert.match(landingHtml, /PREMIUM/);
+    assert.match(landingHtml, /FREE/);
+    assert.match(dashHtml, /Course Workspace: Lessons, Assessment/);
+    assert.match(verifyHtml, /noindex,follow/);
+    assert.match(verifyHtml, /Verify Interview Academy Certificate/);
+    assert.doesNotMatch(publicAcademyJs, /correct_option/);
+    assert.doesNotMatch(publicAcademyJs, /INITIAL_ASSESSMENT_QUESTIONS/);
+});
+
+test('sprint 3 multilingual AI studio UI and server-only AI files stay safe', () => {
+    const dashHtml = fs.readFileSync(path.join(ROOT, 'dashboard', 'interview-academy.html'), 'utf8');
+    assert.match(dashHtml, /Text-based AI Interview/);
+    assert.match(dashHtml, /Voice-based AI Interview/);
+    assert.match(dashHtml, /English \(en-IN\)/);
+    assert.match(dashHtml, /Hindi \(hi-IN\)/);
+    assert.match(dashHtml, /Marathi \(mr-IN\)/);
+    assert.match(dashHtml, /Review &amp; Edit Before Submitting/);
+    assert.equal(fs.existsSync(path.join(ROOT, 'dist', 'lib', 'academy-ai.js')), false);
+    assert.equal(fs.existsSync(path.join(ROOT, 'dist', 'js', 'academy-ai.js')), false);
+});
+
+test('new year career launch offer 2027 page renders pricing, coupon, 4-step form, and legal terms cleanly', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'new-year-offer.html'), 'utf8');
+    assert.match(html, /START YOUR NEW YEAR WITH A NEW CAREER!/);
+    assert.match(html, /NEWYEAR2027/);
+    assert.match(html, /₹6,999/);
+    assert.match(html, /₹3,000/);
+    assert.match(html, /₹3,999/);
+    assert.match(html, /CONGRATULATIONS! YOUR CAREER JOURNEY HAS STARTED\./);
+});

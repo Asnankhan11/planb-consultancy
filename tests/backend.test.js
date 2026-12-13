@@ -158,3 +158,656 @@ test('production intake requires a stable retry secret even when durable storage
     const childScript=`const databasePath=require.resolve('./database');require.cache[databasePath]={id:databasePath,filename:databasePath,loaded:true,exports:{ready:Promise.resolve(),available:true,mode:'synthetic',query:async()=>{throw new Error('No storage call is allowed in this configuration test');}}};const app=require('./server');const server=app.listen(0,'127.0.0.1',async()=>{const base='http://127.0.0.1:'+server.address().port;const health=await fetch(base+'/api/health');const result=await fetch(base+'/api/applications',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});console.log(JSON.stringify({health:await health.json(),status:result.status,body:await result.json()}));server.close();});`;
     const result=spawnSync(process.execPath,['-e',childScript],{cwd:path.join(__dirname,'..'),env:{...process.env,NODE_ENV:'production',VERCEL:'1',APPLICATION_ID_SECRET:'',JWT_SECRET:'',GOOGLE_APPS_SCRIPT_SECRET:''},encoding:'utf8',timeout:10000});assert.equal(result.status,0,result.stderr);const output=JSON.parse(result.stdout.trim());assert.equal(output.health.storageAvailable,true);assert.equal(output.health.applicationIntakeAvailable,false);assert.equal(output.status,503);assert.equal(output.body.success,false);assert.equal(output.body.code,'STORAGE_CONFIGURATION');
 });
+
+test('interview academy public endpoints, deduplicated enrollments, and protected admin RBAC work properly',async()=>{
+    const coursesRes=await request('/api/academy/courses');
+    assert.equal(coursesRes.response.status,200);
+    assert.equal(coursesRes.body.source,'database');
+    assert.ok(coursesRes.body.courses.length>=8);
+    const hrRes=await request('/api/academy/courses?category='+encodeURIComponent('HR Interview Preparation'));
+    assert.equal(hrRes.response.status,200);
+    assert.ok(hrRes.body.courses.length>=1 && hrRes.body.courses.every(c=>c.category==='HR Interview Preparation'));
+
+    const qRes=await request('/api/academy/questions?category='+encodeURIComponent('HR Questions')+'&q=salary');
+    assert.equal(qRes.response.status,200);
+    assert.ok(qRes.body.questions.length>=1 && qRes.body.questions.every(q=>q.category==='HR Questions'));
+
+    assert.equal((await request('/api/academy/enrollments',json({candidate_name:'Test',candidate_email:'bad-email',candidate_mobile:'9999999999',course_id:1}))).response.status,400);
+    assert.equal((await request('/api/academy/enrollments',json({candidate_name:'Test',candidate_email:'candidate@example.com',candidate_mobile:'9999999999',course_id:999999}))).response.status,404);
+    const enrollRes=await request('/api/academy/enrollments',json({candidate_name:'Aarav Joshi',candidate_email:'aarav.test@example.com',candidate_mobile:'9876543210',course_id:1}));
+    assert.equal(enrollRes.response.status,201);
+    assert.equal(enrollRes.body.success,true);
+    assert.match(enrollRes.body.enrollmentRef,/^PBA-/);
+    const dupEnrollRes=await request('/api/academy/enrollments',json({candidate_name:'Aarav Joshi',candidate_email:'aarav.test@example.com',candidate_mobile:'9876543210',course_id:1}));
+    assert.equal(dupEnrollRes.response.status,409);
+
+    for (const [method,route,body] of [
+        ['GET','/api/admin/academy/courses'],
+        ['POST','/api/admin/academy/courses',{title:'Unauth'}],
+        ['GET','/api/admin/academy/questions'],
+        ['POST','/api/admin/academy/questions',{question_text:'Unauth'}],
+        ['GET','/api/admin/academy/enrollments']
+    ]) {
+        const res=await request(route,{method,...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+        assert.equal(res.response.status,401,`${method} ${route} must require authentication`);
+    }
+
+    if (!cookie) {
+        const login=await request('/api/admin/login',json({username:'test-admin',password:'test-password-123'}));
+        cookie=login.response.headers.get('set-cookie').split(';')[0];
+    }
+
+    const createCourse=await request('/api/admin/academy/courses',json({
+        title:'Structured BPO Mock Sprint',
+        category:'Customer Support Interview',
+        description:'Practical customer escalation roleplay preparation.',
+        level:'Beginner',
+        duration:'2 Modules · 30 mins',
+        thumbnail_key:'support',
+        status:'Published'
+    },true));
+    assert.equal(createCourse.response.status,201);
+    const createdCourseId=createCourse.body.id;
+    assert.ok(createdCourseId>0);
+
+    const updateCourse=await request(`/api/admin/academy/courses/${createdCourseId}`,{
+        method:'PUT',
+        headers:{'Content-Type':'application/json',Cookie:cookie},
+        body:JSON.stringify({
+            title:'Structured BPO Mock Sprint Updated',
+            category:'Customer Support Interview',
+            description:'Updated course summary.',
+            level:'Intermediate',
+            duration:'3 Modules · 45 mins',
+            thumbnail_key:'support',
+            status:'Draft'
+        })
+    });
+    assert.equal(updateCourse.response.status,200);
+    assert.equal(updateCourse.body.course.status,'Draft');
+
+    const createQ=await request('/api/admin/academy/questions',json({
+        question_text:'How do you handle two concurrent support chats calmly?',
+        category:'Customer Support',
+        difficulty:'Intermediate',
+        answer_structure:'1. Acknowledge 2. Triage priority 3. Respond clearly.',
+        improvement_tips:'Avoid copy-pasting robotic greetings.',
+        status:'Published'
+    },true));
+    assert.equal(createQ.response.status,201);
+    const createdQId=createQ.body.id;
+    const updateQ=await request(`/api/admin/academy/questions/${createdQId}`,{
+        method:'PUT',
+        headers:{'Content-Type':'application/json',Cookie:cookie},
+        body:JSON.stringify({
+            question_text:'How do you prioritise two live support chats?',
+            category:'Customer Support',
+            difficulty:'Intermediate',
+            answer_structure:'1. Quick ack 2. Resolve shorter query first.',
+            improvement_tips:'Keep tone reassuring.',
+            status:'Published'
+        })
+    });
+    assert.equal(updateQ.response.status,200);
+    const deleteQ=await request(`/api/admin/academy/questions/${createdQId}`,{method:'DELETE',headers:{Cookie:cookie}});
+    assert.equal(deleteQ.response.status,200);
+
+    const listEnroll=await request('/api/admin/academy/enrollments',{headers:{Cookie:cookie}});
+    assert.equal(listEnroll.response.status,200);
+    assert.ok(listEnroll.body.enrollments.some(item=>item.candidate_email==='aarav.test@example.com'));
+
+    const academyPage=await request('/interview-preparation');
+    assert.equal(academyPage.response.status,200);
+    const dashPage=await request('/dashboard/interview-academy');
+    assert.equal(dashPage.response.status,200);
+    const adminAcademy=await request('/admin/interview-academy');
+    assert.equal(adminAcademy.response.status,200);
+});
+
+test('interview academy fails closed (503) for writes when database storage is unavailable',()=>{
+    const childScript=`const databasePath=require.resolve('./database');require.cache[databasePath]={id:databasePath,filename:databasePath,loaded:true,exports:{ready:Promise.resolve(false),available:false,mode:'unavailable',query:async()=>{const err=new Error('Unavailable');err.status=503;err.code='STORAGE_UNAVAILABLE';throw err;}}};const app=require('./server');const server=app.listen(0,'127.0.0.1',async()=>{const base='http://127.0.0.1:'+server.address().port;const courses=await fetch(base+'/api/academy/courses');const enroll=await fetch(base+'/api/academy/enrollments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({candidate_name:'Test',candidate_email:'a@b.com',candidate_mobile:'9999999999',course_id:1})});console.log(JSON.stringify({coursesStatus:courses.status,coursesBody:await courses.json(),enrollStatus:enroll.status,enrollBody:await enroll.json()}));server.close();});`;
+    const result=spawnSync(process.execPath,['-e',childScript],{cwd:path.join(__dirname,'..'),env:{...process.env,NODE_ENV:'production',VERCEL:'1'},encoding:'utf8',timeout:10000});
+    assert.equal(result.status,0,result.stderr);
+    const output=JSON.parse(result.stdout.trim());
+    assert.equal(output.coursesStatus,200);
+    assert.equal(output.coursesBody.source,'fallback');
+    assert.equal(output.coursesBody.courses.length,8);
+    assert.equal(output.enrollStatus,503);
+    assert.equal(output.enrollBody.code,'STORAGE_UNAVAILABLE');
+});
+
+test('sprint 2 free course flow: lessons, mandatory gate, MCQ grading without answer leak, certificate issuance & verification, and duplicate prevention',async()=>{
+    const enrollRes=await request('/api/academy/enrollments',json({
+        candidate_name:'Meera Kulkarni',
+        candidate_email:'meera.cert@example.com',
+        candidate_mobile:'9823001122',
+        course_id:1
+    }));
+    assert.equal(enrollRes.response.status,201);
+    assert.equal(enrollRes.body.accessType,'FREE');
+    assert.equal(enrollRes.body.accessGranted,true);
+    const candCookieHeader=enrollRes.response.headers.get('set-cookie');
+    assert.match(candCookieHeader,/pb_academy=.*;.*HttpOnly/i);
+    const candCookie=candCookieHeader.split(';')[0];
+
+    const assessRes=await request('/api/academy/courses/1/assessment',{headers:{Cookie:candCookie}});
+    assert.equal(assessRes.response.status,200);
+    assert.equal(assessRes.body.passingPercentage,70);
+    assert.equal(assessRes.body.questions.length,5);
+    for (const q of assessRes.body.questions) {
+        assert.equal(q.correct_option,undefined,'Pre-submission API must never expose correct_option');
+        assert.equal(q.explanation,undefined,'Pre-submission API must never expose explanation');
+    }
+
+    const qIds=assessRes.body.questions.map(q=>q.id);
+    // Failing submission (0%) must NOT issue a certificate
+    const failAnswers=Object.fromEntries(qIds.map(id=>[id,'D']));
+    const failSubmit=await request('/api/academy/courses/1/assessment/submit',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:candCookie},
+        body:JSON.stringify({answers:failAnswers})
+    });
+    assert.equal(failSubmit.response.status,201);
+    assert.equal(failSubmit.body.attempt.passed,false);
+    assert.equal(failSubmit.body.certificateIssued,false);
+    assert.equal(failSubmit.body.certificate,null);
+    assert.equal((await request('/api/academy/courses/1/certificate',{method:'POST',headers:{Cookie:candCookie}})).response.status,403);
+
+    // Passing score BEFORE mandatory lessons are complete must NOT issue certificate
+    const passChoices=['A','B','C','C','C'];
+    const passAnswers=Object.fromEntries(qIds.map((id,idx)=>[id,passChoices[idx]]));
+    const passEarly=await request('/api/academy/courses/1/assessment/submit',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:candCookie},
+        body:JSON.stringify({answers:passAnswers})
+    });
+    assert.equal(passEarly.response.status,201);
+    assert.equal(passEarly.body.attempt.passed,true);
+    assert.equal(passEarly.body.attempt.scorePercentage,100);
+    assert.equal(passEarly.body.certificateIssued,false);
+    assert.equal(passEarly.body.certificate,null);
+
+    // Complete mandatory lesson 1 only -> still blocked (403)
+    const l1=await request('/api/academy/lessons/1/complete',{method:'POST',headers:{Cookie:candCookie}});
+    assert.equal(l1.response.status,200);
+    assert.equal(l1.body.allMandatoryCompleted,false);
+    assert.equal((await request('/api/academy/courses/1/certificate',{method:'POST',headers:{Cookie:candCookie}})).response.status,403);
+
+    // Complete mandatory lesson 2 -> all mandatory complete -> certificate issued
+    const l2=await request('/api/academy/lessons/2/complete',{method:'POST',headers:{Cookie:candCookie}});
+    assert.equal(l2.response.status,200);
+    assert.equal(l2.body.allMandatoryCompleted,true);
+
+    const claimCert=await request('/api/academy/courses/1/certificate',{method:'POST',headers:{Cookie:candCookie}});
+    assert.equal(claimCert.response.status,201);
+    const certId=claimCert.body.certificate.certificate_id;
+    assert.match(certId,/^PBC-\d{4}-[A-F0-9]+$/);
+    assert.match(claimCert.body.certificate.verification_url,new RegExp(certId));
+
+    // Duplicate certificate issuance must be rejected with 409
+    const dupCert=await request('/api/academy/courses/1/certificate',{method:'POST',headers:{Cookie:candCookie}});
+    assert.equal(dupCert.response.status,409);
+
+    // Public verification lookup succeeds without exposing email/mobile
+    const verifyApi=await request(`/api/academy/certificates/${certId}`);
+    assert.equal(verifyApi.response.status,200);
+    assert.equal(verifyApi.body.verified,true);
+    assert.equal(verifyApi.body.certificate.candidateName,'Meera Kulkarni');
+    assert.equal(verifyApi.body.certificate.scorePercentage,100);
+    assert.equal(verifyApi.body.certificate.candidateEmail,undefined);
+    assert.equal((await request('/verify-certificate')).response.status,200);
+    assert.equal((await request(`/verify-certificate/${certId}`)).response.status,200);
+});
+
+test('sprint 2 premium course access control, modular payment intent, and admin Free/Premium & curriculum management',async()=>{
+    // Public lessons view on PREMIUM course #3 hides non-preview lesson bodies
+    const anonLessons=await request('/api/academy/courses/3/lessons');
+    assert.equal(anonLessons.response.status,200);
+    assert.equal(anonLessons.body.accessGranted,false);
+    const preview=anonLessons.body.lessons.find(l=>l.is_free_preview);
+    const locked=anonLessons.body.lessons.find(l=>!l.is_free_preview);
+    assert.ok(preview && !preview.locked && preview.content_body);
+    assert.ok(locked && locked.locked && locked.content_body===null);
+
+    // Direct fetch of locked lesson fails server-side with 403
+    assert.equal((await request(`/api/academy/lessons/${locked.id}`)).response.status,403);
+
+    // Enrolling in PREMIUM course keeps accessGranted=false until verified payment
+    const premEnroll=await request('/api/academy/enrollments',json({
+        candidate_name:'Rohan Deshmukh',
+        candidate_email:'rohan.premium@example.com',
+        candidate_mobile:'9890112233',
+        course_id:3
+    }));
+    assert.equal(premEnroll.response.status,201);
+    assert.equal(premEnroll.body.accessType,'PREMIUM');
+    assert.equal(premEnroll.body.accessGranted,false);
+    assert.equal(premEnroll.body.paymentRequired,true);
+    assert.equal(premEnroll.body.paymentStatus,'Pending Payment');
+    const premCookie=premEnroll.response.headers.get('set-cookie').split(';')[0];
+
+    // Modular payment initiate creates Pending record, does NOT fake Paid status
+    const payInit=await request('/api/academy/payments/initiate',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:premCookie},
+        body:JSON.stringify({course_id:3,provider:'modular-manual'})
+    });
+    assert.ok([200,201].includes(payInit.response.status));
+    assert.equal(payInit.body.status,'Pending');
+
+    // Locked lesson, lesson completion, assessment, and certificate MUST remain 403 before payment verification
+    assert.equal((await request(`/api/academy/lessons/${locked.id}`,{headers:{Cookie:premCookie}})).response.status,403);
+    assert.equal((await request(`/api/academy/lessons/${locked.id}/complete`,{method:'POST',headers:{Cookie:premCookie}})).response.status,403);
+    assert.equal((await request('/api/academy/courses/3/assessment',{headers:{Cookie:premCookie}})).response.status,403);
+    assert.equal((await request('/api/academy/courses/3/certificate',{method:'POST',headers:{Cookie:premCookie}})).response.status,403);
+
+    if (!cookie) {
+        const login=await request('/api/admin/login',json({username:'test-admin',password:'test-password-123'}));
+        cookie=login.response.headers.get('set-cookie').split(';')[0];
+    }
+
+    // Unauthenticated admin Sprint 2 routes must reject 401
+    assert.equal((await request('/api/admin/academy/results')).response.status,401);
+    assert.equal((await request('/api/admin/academy/certificates')).response.status,401);
+
+    // Admin authorizes payment for candidate -> unlocks course 3
+    const authRes=await request(`/api/admin/academy/enrollments/${premEnroll.body.enrollmentId}/authorize`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:cookie},
+        body:JSON.stringify({action:'authorize',payment_ref:'UPI-TEST-9911'})
+    });
+    assert.equal(authRes.response.status,200);
+    assert.equal(authRes.body.enrollment.access_granted,1);
+    assert.equal(authRes.body.enrollment.payment_status,'Paid');
+
+    const unlockedLesson=await request(`/api/academy/lessons/${locked.id}`,{headers:{Cookie:premCookie}});
+    assert.equal(unlockedLesson.response.status,200);
+    assert.ok(unlockedLesson.body.lesson.content_body.length>10);
+
+    // Admin can configure course Free <-> Premium, price, passing %, lessons, MCQs, and view results/certs
+    const adminResults=await request('/api/admin/academy/results',{headers:{Cookie:cookie}});
+    assert.equal(adminResults.response.status,200);
+    assert.ok(adminResults.body.results.length>=2);
+    const adminCerts=await request('/api/admin/academy/certificates',{headers:{Cookie:cookie}});
+    assert.equal(adminCerts.response.status,200);
+    assert.ok(adminCerts.body.certificates.length>=1);
+
+    // Admin switches Course 5 between FREE and PREMIUM and updates passing percentage to 80
+    const switchPrem=await request('/api/admin/academy/courses/5',{
+        method:'PUT',
+        headers:{'Content-Type':'application/json',Cookie:cookie},
+        body:JSON.stringify({
+            title:'Chat & Email Support Writing Lab',
+            category:'Chat Process Training',
+            description:'Updated premium lab.',
+            level:'Beginner',
+            duration:'3 Modules · 50 mins',
+            thumbnail_key:'chat',
+            access_type:'PREMIUM',
+            price:299,
+            original_price:599,
+            passing_percentage:80,
+            status:'Published'
+        })
+    });
+    assert.equal(switchPrem.response.status,200);
+    assert.equal(switchPrem.body.course.access_type,'PREMIUM');
+    assert.equal(switchPrem.body.course.passing_percentage,80);
+
+    // Switch back to FREE cleanly
+    const switchFree=await request('/api/admin/academy/courses/5',{
+        method:'PUT',
+        headers:{'Content-Type':'application/json',Cookie:cookie},
+        body:JSON.stringify({
+            title:'Chat & Email Support Writing Lab',
+            category:'Chat Process Training',
+            description:'Master concise written replies, tone control, accurate punctuation, and managing concurrent customer chat windows calmly.',
+            level:'Beginner',
+            duration:'3 Modules · 50 mins',
+            thumbnail_key:'chat',
+            access_type:'FREE',
+            price:0,
+            passing_percentage:70,
+            status:'Published'
+        })
+    });
+    assert.equal(switchFree.response.status,200);
+    assert.equal(switchFree.body.course.access_type,'FREE');
+    assert.equal(switchFree.body.course.price,0);
+});
+
+test('sprint 3 protected AI interview supports English, Hindi, and Marathi in Text and Voice modes with English coaching, usage tracking, and zero raw audio',async()=>{
+    const cfg=await request('/api/academy/ai-interview/config');
+    assert.equal(cfg.response.status,200);
+    assert.equal(cfg.body.storesRawAudio,false);
+    assert.deepEqual(cfg.body.modes.map(m=>m.code),['TEXT','VOICE']);
+    assert.deepEqual(cfg.body.languages.map(l=>l.code),['en','hi','mr']);
+    assert.doesNotMatch(JSON.stringify(cfg.body),/sk-|AIza/);
+
+    // Protected endpoints reject unauthenticated access
+    assert.equal((await request('/api/academy/ai-interview/sessions')).response.status,401);
+    assert.equal((await request('/api/academy/ai-interview/sessions',json({mode:'TEXT',language:'en'}))).response.status,401);
+    assert.equal((await request('/api/admin/academy/ai-sessions')).response.status,401);
+
+    const cand=await request('/api/academy/enrollments',json({
+        candidate_name:'Siddharth Shinde',
+        candidate_email:'siddharth.ai@example.com',
+        candidate_mobile:'9811223344',
+        course_id:1
+    }));
+    assert.equal(cand.response.status,201);
+    const candCookie=cand.response.headers.get('set-cookie').split(';')[0];
+
+    // Reject unsupported mode, unsupported language, and raw audio/video payloads
+    assert.equal((await request('/api/academy/ai-interview/sessions',{method:'POST',headers:{'Content-Type':'application/json',Cookie:candCookie},body:JSON.stringify({mode:'VIDEO',language:'en'})})).response.status,400);
+    assert.equal((await request('/api/academy/ai-interview/sessions',{method:'POST',headers:{'Content-Type':'application/json',Cookie:candCookie},body:JSON.stringify({mode:'TEXT',language:'fr'})})).response.status,400);
+    assert.equal((await request('/api/academy/ai-interview/sessions',{method:'POST',headers:{'Content-Type':'application/json',Cookie:candCookie},body:JSON.stringify({mode:'VOICE',language:'en',audio_base64:'AAAA'})})).response.status,400);
+
+    // 1. English + TEXT mode (2-turn flow)
+    const enStart=await request('/api/academy/ai-interview/sessions',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:candCookie},
+        body:JSON.stringify({mode:'TEXT',language:'en',role_track:'HR Interview Preparation',total_questions:2})
+    });
+    assert.equal(enStart.response.status,201);
+    assert.match(enStart.body.currentQuestion.questionText,/Tell me about yourself/);
+    const enRef=enStart.body.session.session_ref;
+
+    const enTurn1=await request(`/api/academy/ai-interview/sessions/${enRef}/answer`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:candCookie},
+        body:JSON.stringify({answer_text:'I am a commerce graduate from Akola with customer support training and full-time shift readiness.',response_mode:'TEXT'})
+    });
+    assert.equal(enTurn1.response.status,201);
+    assert.equal(enTurn1.body.evaluation.englishImprovement,null);
+    assert.ok(enTurn1.body.nextQuestion && enTurn1.body.nextQuestion.questionText.length>10);
+
+    const enTurn2=await request(`/api/academy/ai-interview/sessions/${enRef}/answer`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:candCookie},
+        body:JSON.stringify({answer_text:'I stay calm during shift deadlines by tracking tasks cleanly and confirming expectations with my lead.',response_mode:'TEXT'})
+    });
+    assert.equal(enTurn2.response.status,201);
+    assert.equal(enTurn2.body.sessionStatus,'Completed');
+    assert.equal(enTurn2.body.report.language,'en');
+    assert.match(enTurn2.body.report.heading,/Final Interview Performance Report/);
+
+    // 2. Hindi + VOICE mode + English Improvement coaching
+    const hiStart=await request('/api/academy/ai-interview/sessions',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:candCookie},
+        body:JSON.stringify({mode:'VOICE',language:'hi',role_track:'Customer Support Interview',total_questions:2,english_coaching:true})
+    });
+    assert.equal(hiStart.response.status,201);
+    assert.equal(hiStart.body.currentQuestion.speechLocale,'hi-IN');
+    assert.match(hiStart.body.currentQuestion.questionText,/कस्टमर सपोर्ट/);
+    const hiRef=hiStart.body.session.session_ref;
+
+    const hiAnswer='मैं ग्राहकों की समस्या ध्यान से सुनता हूँ और शांत रहकर समय पर समाधान देने की पूरी कोशिश करता हूँ।';
+    const hiTurn1=await request(`/api/academy/ai-interview/sessions/${hiRef}/answer`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:candCookie},
+        body:JSON.stringify({answer_text:hiAnswer,response_mode:'VOICE'})
+    });
+    assert.equal(hiTurn1.response.status,201);
+    assert.equal(hiTurn1.body.evaluation.language,'hi');
+    assert.equal(hiTurn1.body.evaluation.englishImprovement.originalTranscript,hiAnswer);
+    assert.ok(hiTurn1.body.evaluation.englishImprovement.suggestedEnglishAnswer.length>20);
+    assert.ok(hiTurn1.body.evaluation.englishImprovement.vocabularyImprovements.length>=2);
+    assert.ok(hiTurn1.body.evaluation.englishImprovement.grammarImprovements.length>=1);
+    assert.match(hiTurn1.body.nextQuestion.questionText,/सहानुभूति|वाक्य|ग्राहक/);
+
+    const hiTurn2=await request(`/api/academy/ai-interview/sessions/${hiRef}/answer`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:candCookie},
+        body:JSON.stringify({answer_text:'मैं पहले माफी माँगकर ऑर्डर आईडी चेक करूँगा और सही समय बताऊँगा।',response_mode:'VOICE'})
+    });
+    assert.equal(hiTurn2.response.status,201);
+    assert.equal(hiTurn2.body.sessionStatus,'Completed');
+    assert.match(hiTurn2.body.report.heading,/अंतिम इंटरव्यू प्रदर्शन रिपोर्ट/);
+    assert.equal(hiTurn2.body.report.englishCoachingIncluded,true);
+
+    // 3. Marathi + VOICE fallback mode + English Improvement coaching
+    const mrStart=await request('/api/academy/ai-interview/sessions',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:candCookie},
+        body:JSON.stringify({mode:'VOICE',language:'mr',role_track:'Telecalling & Sales Interview',total_questions:2,english_coaching:true})
+    });
+    assert.equal(mrStart.response.status,201);
+    assert.equal(mrStart.body.currentQuestion.speechLocale,'mr-IN');
+    assert.match(mrStart.body.currentQuestion.questionText,/सेल्स कॉल/);
+    const mrRef=mrStart.body.session.session_ref;
+
+    const mrAnswer='मी नम्रपणे बोलतो आणि ग्राहकाची गरज समजून घेऊन मगच योग्य माहिती देतो.';
+    const mrTurn1=await request(`/api/academy/ai-interview/sessions/${mrRef}/answer`,{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:candCookie},
+        body:JSON.stringify({answer_text:mrAnswer,response_mode:'VOICE_TEXT_FALLBACK'})
+    });
+    assert.equal(mrTurn1.response.status,201);
+    assert.equal(mrTurn1.body.evaluation.language,'mr');
+    assert.equal(mrTurn1.body.evaluation.englishImprovement.originalTranscript,mrAnswer);
+    assert.ok(mrTurn1.body.evaluation.englishImprovement.suggestedEnglishAnswer.length>20);
+    assert.match(mrTurn1.body.nextQuestion.questionText,/ग्राहक/);
+
+    const mrFinish=await request(`/api/academy/ai-interview/sessions/${mrRef}/finish`,{method:'POST',headers:{Cookie:candCookie}});
+    assert.equal(mrFinish.response.status,200);
+    assert.match(mrFinish.body.report.heading,/अंतिम मुलाखत कामगिरी अहवाल/);
+
+    // Session ownership isolation check: second candidate cannot inspect first candidate's session
+    const otherCand=await request('/api/academy/enrollments',json({
+        candidate_name:'Other User',
+        candidate_email:'other.ai@example.com',
+        candidate_mobile:'9800001111',
+        course_id:1
+    }));
+    const otherCookie=otherCand.response.headers.get('set-cookie').split(';')[0];
+    assert.equal((await request(`/api/academy/ai-interview/sessions/${hiRef}`,{headers:{Cookie:otherCookie}})).response.status,403);
+
+    // Usage tracking & Admin session audit
+    const listMine=await request('/api/academy/ai-interview/sessions',{headers:{Cookie:candCookie}});
+    assert.equal(listMine.response.status,200);
+    assert.equal(listMine.body.sessions.length,3);
+    assert.ok(listMine.body.usage.usedToday>=5);
+
+    if (!cookie) {
+        const login=await request('/api/admin/login',json({username:'test-admin',password:'test-password-123'}));
+        cookie=login.response.headers.get('set-cookie').split(';')[0];
+    }
+    const adminAi=await request('/api/admin/academy/ai-sessions',{headers:{Cookie:cookie}});
+    assert.equal(adminAi.response.status,200);
+    assert.ok(adminAi.body.sessions.length>=3);
+    assert.ok(adminAi.body.todayUsageTurns>=5);
+});
+
+test('openai and gemini server integrations work securely with mocked responses and fall back cleanly on errors',async()=>{
+    const originalFetch=global.fetch;
+    const savedOpenai=process.env.OPENAI_API_KEY;
+    const savedGemini=process.env.GEMINI_API_KEY;
+    delete require.cache[require.resolve('../lib/academy-ai')];
+    const ai=require('../lib/academy-ai');
+
+    try {
+        // 1. OpenAI mock verification
+        delete process.env.GEMINI_API_KEY;
+        process.env.OPENAI_API_KEY='synthetic-openai-only-for-test';
+        let capturedHeaders=null;
+        global.fetch=async(url,options)=>{
+            capturedHeaders=options.headers;
+            assert.match(String(url),/^https:\/\/api\.openai\.com\/v1\/chat\/completions$/);
+            return {
+                ok:true,
+                json:async()=>({choices:[{message:{content:JSON.stringify({
+                    score:88,
+                    evaluationSummary:'स्पष्ट और सटीक उत्तर।',
+                    strengths:['विनम्र संवाद'],
+                    improvements:['एक और उदाहरण जोड़ें'],
+                    followupQuestion:'आप ग्राहक की नाराज़गी शांत करने के बाद क्या कदम उठाएंगे?',
+                    englishImprovement:{
+                        suggestedEnglishAnswer:'I understand your concern and will verify your order status immediately.',
+                        vocabularyImprovements:['acknowledge -> confirm receipt'],
+                        grammarImprovements:['Use complete Subject + Verb + Object sentences.']
+                    }
+                })}}]})
+            };
+        };
+        const openaiRes=await ai.evaluateTurn({roleTrack:'Customer Support Interview',language:'hi',turnNumber:1,totalQuestions:3,questionText:'Q1',answerText:'मैं ग्राहक की बात सुनूंगा।',englishCoaching:true});
+        assert.equal(openaiRes.provider,'openai');
+        assert.equal(openaiRes.score,88);
+        assert.equal(capturedHeaders.Authorization,'Bearer synthetic-openai-only-for-test');
+        assert.equal(openaiRes.englishImprovement.suggestedEnglishAnswer,'I understand your concern and will verify your order status immediately.');
+
+        // 2. Gemini mock verification
+        delete process.env.OPENAI_API_KEY;
+        process.env.GEMINI_API_KEY='synthetic-gemini-only-for-test';
+        let geminiUrl=null;
+        global.fetch=async(url,options)=>{
+            geminiUrl=String(url);
+            capturedHeaders=options.headers;
+            return {
+                ok:true,
+                json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({
+                    score:84,
+                    evaluationSummary:'सुस्पष्ट मराठी उत्तर.',
+                    strengths:['सकारात्मक दृष्टिकोन'],
+                    improvements:['वेळेची मर्यादा स्पष्ट करा'],
+                    followupQuestion:null
+                })}]}}]})
+            };
+        };
+        const geminiRes=await ai.evaluateTurn({roleTrack:'HR Interview Preparation',language:'mr',turnNumber:2,totalQuestions:2,questionText:'Q2',answerText:'मी वेळेत काम पूर्ण करतो.',englishCoaching:false});
+        assert.equal(geminiRes.provider,'gemini');
+        assert.equal(geminiRes.score,84);
+        assert.doesNotMatch(geminiUrl,/synthetic-gemini-only-for-test/,'API key must never be placed in URL');
+        assert.equal(capturedHeaders['x-goog-api-key'],'synthetic-gemini-only-for-test');
+
+        // 3. Upstream failure gracefully falls back to structured-rubric
+        global.fetch=async()=>({ok:false,status:503});
+        const fallbackRes=await ai.evaluateTurn({roleTrack:'HR Interview Preparation',language:'en',turnNumber:1,totalQuestions:3,questionText:'Q1',answerText:'I am ready to contribute.',englishCoaching:false});
+        assert.equal(fallbackRes.provider,'structured-rubric');
+        assert.ok(fallbackRes.score>=35);
+    } finally {
+        global.fetch=originalFetch;
+        if (savedOpenai===undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY=savedOpenai;
+        if (savedGemini===undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY=savedGemini;
+    }
+});
+
+test('vercel serverless runtime behavior preserves routes, noindex headers, and idempotent batched database seeds',()=>{
+    const childScript=`const databasePath=require.resolve('./database');require.cache[databasePath]={id:databasePath,filename:databasePath,loaded:true,exports:{ready:Promise.resolve(false),available:false,mode:'unavailable',query:async()=>{const err=new Error('Unavailable');err.status=503;err.code='STORAGE_UNAVAILABLE';throw err;}}};const app=require('./server');const server=app.listen(0,'127.0.0.1',async()=>{const base='http://127.0.0.1:'+server.address().port;const h=await fetch(base+'/api/health');const v=await fetch(base+'/verify-certificate/PBC-2026-TEST99',{redirect:'manual'});const d=await fetch(base+'/dashboard/interview-academy');console.log(JSON.stringify({health:await h.json(),verifyStatus:v.status,verifyRobots:v.headers.get('x-robots-tag'),dashStatus:d.status,dashRobots:d.headers.get('x-robots-tag')}));server.close();});`;
+    const result=spawnSync(process.execPath,['-e',childScript],{cwd:path.join(__dirname,'..'),env:{...process.env,NODE_ENV:'production',VERCEL:'1',JWT_SECRET:'vercel-test-secret-with-more-than-32-chars',GOOGLE_APPS_SCRIPT_SECRET:'gas-secret'},encoding:'utf8',timeout:10000});
+    assert.equal(result.status,0,result.stderr);
+    const out=JSON.parse(result.stdout.trim());
+    assert.equal(out.health.status,'ok');
+    assert.equal(out.health.databaseMode,'unavailable');
+    assert.equal(out.health.adminAuthConfigured,true);
+    assert.equal(out.health.candidateAuthConfigured,true);
+    assert.ok([200,302].includes(out.verifyStatus));
+    assert.equal(out.dashStatus,200);
+    assert.equal(out.dashRobots,'noindex, nofollow');
+});
+
+test('new year offer 2027 funnel: coupon validation, duplicate prevention, payment verification, and CRM integration',async()=>{
+    const crypto=require('node:crypto');
+    // 1. Valid coupon NEWYEAR2027 -> 6999 (3000 initial, 3999 remaining)
+    const cOk=await request('/api/offer-2027/coupons/validate',json({code:'newyear2027'}));
+    assert.equal(cOk.response.status,200);
+    assert.equal(cOk.body.valid,true);
+    assert.equal(cOk.body.finalPrice,6999);
+    assert.equal(cOk.body.initialPayment,3000);
+    assert.equal(cOk.body.remainingBalance,3999);
+
+    // 2. Invalid coupon rejected
+    const cBad=await request('/api/offer-2027/coupons/validate',json({code:'INVALID99'}));
+    assert.equal(cBad.response.status,404);
+
+    // 3. Consent required
+    const noConsent=await request('/api/offer-2027/registrations',json({
+        full_name:'Kiran Deshpande',mobile:'9876500112',whatsapp_number:'9876500112',email:'kiran.ny27@example.com',
+        dob:'2000-05-10',city:'Akola',state:'Maharashtra',highest_qualification:'Graduate',graduation_status:'Completed',
+        experience_type:'Fresher',total_experience:'0 Years',preferred_job_type:'Full-Time',preferred_work_mode:'Work From Home',
+        expected_salary:'₹15,000–₹20,000',preferred_shift:'Day Shift',laptop_available:'Yes',internet_available:'Yes',
+        coupon_code:'NEWYEAR2027',consent_terms:true,consent_payment_schedule:true,consent_refund_policy:false,consent_disclaimer:true
+    }));
+    assert.equal(noConsent.response.status,400);
+
+    // 4. Valid registration with all 4 mandatory consents
+    const regRes=await request('/api/offer-2027/registrations',json({
+        full_name:'Kiran Deshpande',mobile:'9876500112',whatsapp_number:'9876500112',email:'kiran.ny27@example.com',
+        dob:'2000-05-10',city:'Akola',state:'Maharashtra',highest_qualification:'Graduate',graduation_status:'Completed',
+        experience_type:'Fresher',total_experience:'0 Years',preferred_job_type:'Full-Time',preferred_work_mode:'Work From Home',
+        expected_salary:'₹15,000–₹20,000',preferred_shift:'Day Shift',laptop_available:'Yes',internet_available:'Yes',
+        coupon_code:'NEWYEAR2027',consent_terms:true,consent_payment_schedule:true,consent_refund_policy:true,consent_disclaimer:true
+    }));
+    assert.equal(regRes.response.status,201);
+    const regId=regRes.body.registration_id;
+    assert.match(regId,/^PBNY-2027-/);
+    assert.equal(regRes.body.registration.final_price,6999);
+    assert.equal(regRes.body.registration.agreement_version,'NY2027-V1.0');
+    assert.ok(regRes.body.registration.balance_due_date);
+    assert.match(regRes.body.whatsappUrl,/wa\.me\/919420512501/);
+
+    // 5. Duplicate registration prevented
+    const dupReg=await request('/api/offer-2027/registrations',json({
+        full_name:'Kiran Deshpande',mobile:'9876500112',whatsapp_number:'9876500112',email:'kiran.ny27@example.com',
+        dob:'2000-05-10',city:'Akola',state:'Maharashtra',highest_qualification:'Graduate',graduation_status:'Completed',
+        experience_type:'Fresher',total_experience:'0 Years',preferred_job_type:'Full-Time',preferred_work_mode:'Work From Home',
+        expected_salary:'₹15,000–₹20,000',preferred_shift:'Day Shift',laptop_available:'Yes',internet_available:'Yes',
+        coupon_code:'NEWYEAR2027',consent_terms:true,consent_payment_schedule:true,consent_refund_policy:true,consent_disclaimer:true
+    }));
+    assert.equal(dupReg.response.status,409);
+
+    // 6. Payment initiation without gateway keys -> honest unconfigured state (does not fake Paid)
+    const payInit=await request('/api/offer-2027/payments/initiate',json({registration_id:regId,amount:3000}));
+    assert.equal(payInit.response.status,201);
+    assert.equal(payInit.body.gatewayConfigured,false);
+    assert.equal(payInit.body.status,'Payment Initiated');
+
+    // 7. Admin CRM view, verified payment logging (3000 paid -> 3999 remaining), pipeline update & CSV export
+    if (!cookie) {
+        const login=await request('/api/admin/login',json({username:'test-admin',password:'test-password-123'}));
+        cookie=login.response.headers.get('set-cookie').split(';')[0];
+    }
+    const adminPay=await request('/api/admin/offer-2027/payments',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:cookie},
+        body:JSON.stringify({registration_id:regId,payment_type:'Initial',amount:3000,transaction_id:'UPI-2027-9900'})
+    });
+    assert.equal(adminPay.response.status,201);
+    assert.equal(adminPay.body.registration.paid_amount,3000);
+    assert.equal(adminPay.body.registration.remaining_balance,3999);
+    assert.equal(adminPay.body.registration.payment_status,'Partially Paid');
+    assert.equal(adminPay.body.registration.pipeline_status,'Registered');
+
+    const crmList=await request('/api/admin/offer-2027/registrations?q=Kiran&city=Akola',{headers:{Cookie:cookie}});
+    assert.equal(crmList.response.status,200);
+    assert.equal(crmList.body.registrations.length,1);
+
+    const csvRes=await request('/api/admin/offer-2027/export.csv',{headers:{Cookie:cookie}});
+    assert.equal(csvRes.response.status,200);
+    assert.match(String(csvRes.body),/PBNY-2027-/);
+
+    // 8. Refund calculation examples (A: 3000 within 7 days -> 2000; B: 3000 after 3 subsequent weeks -> 500)
+    const refA=await request('/api/admin/offer-2027/refunds',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:cookie},
+        body:JSON.stringify({registration_id:regId,refund_status:'Refund Requested',days_elapsed:5,subsequent_completed_weeks:0,refund_notes:'Within 7 days'})
+    });
+    assert.equal(refA.response.status,200);
+    assert.equal(refA.body.calculation.deduction,1000);
+    assert.equal(refA.body.calculation.refundable,2000);
+
+    const refB=await request('/api/admin/offer-2027/refunds',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Cookie:cookie},
+        body:JSON.stringify({registration_id:regId,refund_status:'Refund Under Review',days_elapsed:28,subsequent_completed_weeks:3,refund_notes:'After 3 subsequent weeks'})
+    });
+    assert.equal(refB.response.status,200);
+    assert.equal(refB.body.calculation.deduction,2500);
+    assert.equal(refB.body.calculation.refundable,500);
+
+    // 9. Public pages serve cleanly
+    assert.equal((await request('/new-year-offer')).response.status,200);
+    assert.equal((await request('/admin/new-year-offer')).response.status,200);
+    assert.equal((await request('/terms-and-conditions/new-year-career-offer-2027')).response.status,200);
+});

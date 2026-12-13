@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Interview Academy Admin | Plan B Careers</title>
+  <meta name="description" content="Protected Plan B Careers staff workspace for managing Interview Academy courses, Free/Premium pricing, lessons, MCQ assessments, enrolments, and certificates.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="canonical" href="https://planbcareers.in/admin/interview-academy">
+  <link rel="icon" type="image/png" href="/icon.png">
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/white-theme.css">
+</head>
+<body class="page-admin">
+  <main id="main-content" class="section">
+    <div class="page-shell">
+      <div class="section-heading">
+        <div>
+          <span class="eyebrow">Plan B Careers · Staff RBAC</span>
+          <h1>Interview Academy Admin</h1>
+          <p>Configure Free/Premium courses, course pricing, passing scores, mandatory lessons, MCQ assessments, candidate enrolments, results, and certificates.</p>
+        </div>
+        <div class="actions">
+          <a href="/admin/index.html" class="button button-outline">Back to Admin Home</a>
+          <a href="/interview-preparation" class="button button-outline">View Academy Page</a>
+          <a href="/verify-certificate" class="button button-outline">Verify Certificate</a>
+          <button id="logoutBtn" type="button" class="button button-outline" hidden>Sign out</button>
+        </div>
+      </div>
+
+      <p id="statusMessage" class="notice" role="status" aria-live="polite" hidden></p>
+
+      <section id="loginPanel" class="surface-card academy-admin-login" aria-label="Staff sign in">
+        <h2>Staff sign in required</h2>
+        <p>Sign in with your Plan B Careers staff credentials to manage Interview Academy records. Candidates cannot access this workspace.</p>
+        <form id="loginForm" class="mt-4" novalidate>
+          <div class="field">
+            <label for="username">Username</label>
+            <input id="username" name="username" type="text" required autocomplete="username" maxlength="100">
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="200">
+          </div>
+          <button type="submit" class="button academy-btn-navy">Sign in</button>
+        </form>
+      </section>
+
+      <section id="workspace" hidden aria-label="Interview Academy administration workspace">
+        <div class="notice mb-6">
+          <strong>Sprint 2 Controls Active:</strong> Manage Free/Premium access models, prices, configurable passing percentages, mandatory lesson gates, 4-option MCQ assessments, payment authorization, candidate results, and certificate issuance records. Writes require authenticated staff cookies and database availability.
+        </div>
+
+        <nav aria-label="Academy admin sections" class="flex flex-wrap gap-3 mb-6">
+          <button type="button" class="button" data-admin-view="courses" aria-pressed="true">Courses (<span id="countCourses">0</span>)</button>
+          <button type="button" class="button button-outline" data-admin-view="curriculum" aria-pressed="false">Lessons &amp; MCQs</button>
+          <button type="button" class="button button-outline" data-admin-view="questions" aria-pressed="false">Question Bank (<span id="countQuestions">0</span>)</button>
+          <button type="button" class="button button-outline" data-admin-view="enrollments" aria-pressed="false">Enrolments &amp; Access (<span id="countEnrollments">0</span>)</button>
+          <button type="button" class="button button-outline" data-admin-view="results" aria-pressed="false">Results (<span id="countResults">0</span>)</button>
+          <button type="button" class="button button-outline" data-admin-view="certificates" aria-pressed="false">Certificates (<span id="countCertificates">0</span>)</button>
+          <button type="button" class="button button-outline" data-admin-view="ai" aria-pressed="false">AI Mock Usage (<span id="countAiSessions">0</span>)</button>
+        </nav>
+
+        <!-- Courses View -->
+        <section id="viewCourses" class="academy-admin-panel">
+          <div class="academy-admin-grid">
+            <div class="surface-card">
+              <div class="academy-card-head">
+                <h2 id="courseFormHeading">Add New Course</h2>
+                <button id="resetCourseBtn" type="button" class="button button-outline" hidden>Cancel edit</button>
+              </div>
+              <form id="courseForm" class="mt-4" novalidate>
+                <input id="courseId" name="id" type="hidden">
+                <div class="field">
+                  <label for="courseTitle">Course Title *</label>
+                  <input id="courseTitle" name="title" type="text" required maxlength="160" placeholder="e.g., BPO Voice Assessment Readiness">
+                </div>
+                <div class="academy-form-row">
+                  <div class="field">
+                    <label for="courseCategory">Category *</label>
+                    <select id="courseCategory" name="category" required>
+                      <option value="HR Interview Preparation">HR Interview Preparation</option>
+                      <option value="Customer Support Interview">Customer Support Interview</option>
+                      <option value="Telecalling &amp; Sales Interview">Telecalling &amp; Sales Interview</option>
+                      <option value="Voice Process Training">Voice Process Training</option>
+                      <option value="Chat Process Training">Chat Process Training</option>
+                      <option value="English Communication">English Communication</option>
+                      <option value="Freshers Interview Preparation">Freshers Interview Preparation</option>
+                      <option value="Resume &amp; Professional Skills">Resume &amp; Professional Skills</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="courseLevel">Level *</label>
+                    <select id="courseLevel" name="level" required>
+                      <option value="Beginner">Beginner</option>
+                      <option value="Intermediate">Intermediate</option>
+                      <option value="All Levels">All Levels</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="academy-form-row">
+                  <div class="field">
+                    <label for="courseAccessType">Access Type *</label>
+                    <select id="courseAccessType" name="access_type" required>
+                      <option value="FREE">FREE (Open without payment)</option>
+                      <option value="PREMIUM">PREMIUM (Verified payment required)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="coursePassingPct">Passing Score (%) *</label>
+                    <input id="coursePassingPct" name="passing_percentage" type="number" min="1" max="100" value="70" required>
+                  </div>
+                </div>
+                <div class="academy-form-row">
+                  <div class="field">
+                    <label for="coursePrice">Course Price (INR) *</label>
+                    <input id="coursePrice" name="price" type="number" min="0" step="1" value="0" required>
+                  </div>
+                  <div class="field">
+                    <label for="courseOriginalPrice">Original Price (Optional)</label>
+                    <input id="courseOriginalPrice" name="original_price" type="number" min="0" step="1" placeholder="e.g. 999">
+                  </div>
+                </div>
+                <div class="academy-form-row">
+                  <div class="field">
+                    <label for="courseDuration">Duration *</label>
+                    <input id="courseDuration" name="duration" type="text" required maxlength="80" placeholder="e.g., 4 Modules · 60 mins">
+                  </div>
+                  <div class="field">
+                    <label for="courseStatus">Status *</label>
+                    <select id="courseStatus" name="status" required>
+                      <option value="Published">Published</option>
+                      <option value="Draft">Draft</option>
+                      <option value="Archived">Archived</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="courseThumb">Thumbnail Theme</label>
+                  <select id="courseThumb" name="thumbnail_key">
+                    <option value="hr">HR Interview</option>
+                    <option value="support">Customer Support</option>
+                    <option value="sales">Sales &amp; Telecalling</option>
+                    <option value="voice">Voice Process</option>
+                    <option value="chat">Chat Process</option>
+                    <option value="english">English Communication</option>
+                    <option value="freshers">Fresher Preparation</option>
+                    <option value="resume">Resume &amp; Skills</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="courseDescription">Description *</label>
+                  <textarea id="courseDescription" name="description" rows="4" required maxlength="1000" placeholder="Clear, factual summary of skills covered without invented accreditations."></textarea>
+                </div>
+                <button id="saveCourseBtn" type="submit" class="button academy-btn-navy">Save Course</button>
+              </form>
+            </div>
+
+            <div class="surface-card">
+              <h2>Existing Courses</h2>
+              <p class="mt-1">Switch courses between FREE and PREMIUM, update price or passing threshold, or manage lessons &amp; MCQs.</p>
+              <div id="adminCoursesList" class="academy-admin-list mt-4">
+                <p>Loading courses…</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Curriculum (Lessons & MCQ Assessment Editor) View -->
+        <section id="viewCurriculum" class="academy-admin-panel" hidden>
+          <div class="surface-card mb-6">
+            <div class="academy-card-head">
+              <div>
+                <h2>Manage Mandatory Lessons &amp; Final Assessment MCQs</h2>
+                <p class="small-note">Select a course to configure mandatory lessons and 4-option multiple-choice assessment questions.</p>
+              </div>
+              <div class="field" style="min-width:260px">
+                <label for="curriculumCourseSelect">Target Course</label>
+                <select id="curriculumCourseSelect"></select>
+              </div>
+            </div>
+          </div>
+
+          <div class="academy-admin-grid">
+            <div class="surface-card">
+              <div class="academy-card-head">
+                <h2 id="lessonFormHeading">Add Course Lesson</h2>
+                <button id="resetLessonBtn" type="button" class="button button-outline" hidden>Cancel edit</button>
+              </div>
+              <form id="lessonForm" class="mt-4" novalidate>
+                <input id="lessonId" name="id" type="hidden">
+                <div class="field">
+                  <label for="lessonTitle">Lesson Title *</label>
+                  <input id="lessonTitle" name="title" type="text" required maxlength="160">
+                </div>
+                <div class="academy-form-row">
+                  <div class="field">
+                    <label for="lessonOrder">Order *</label>
+                    <input id="lessonOrder" name="lesson_order" type="number" min="1" value="1" required>
+                  </div>
+                  <div class="field">
+                    <label for="lessonMandatory">Requirement</label>
+                    <select id="lessonMandatory" name="is_mandatory">
+                      <option value="1">Mandatory for Certificate</option>
+                      <option value="0">Optional Lesson</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="lessonFreePreview">Free Preview Access (on Premium Courses)</label>
+                  <select id="lessonFreePreview" name="is_free_preview">
+                    <option value="0">Protected (Locked until paid)</option>
+                    <option value="1">Free Preview Allowed</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="lessonSummary">Summary *</label>
+                  <input id="lessonSummary" name="summary" type="text" required maxlength="400">
+                </div>
+                <div class="field">
+                  <label for="lessonBody">Lesson Content *</label>
+                  <textarea id="lessonBody" name="content_body" rows="4" required maxlength="8000"></textarea>
+                </div>
+                <button type="submit" class="button academy-btn-navy">Save Lesson</button>
+              </form>
+              <div id="adminLessonsList" class="academy-admin-list mt-4"><p>Select a course…</p></div>
+            </div>
+
+            <div class="surface-card">
+              <div class="academy-card-head">
+                <h2 id="mcqFormHeading">Add Assessment MCQ</h2>
+                <button id="resetMcqBtn" type="button" class="button button-outline" hidden>Cancel edit</button>
+              </div>
+              <form id="mcqForm" class="mt-4" novalidate>
+                <input id="mcqId" name="id" type="hidden">
+                <div class="field">
+                  <label for="mcqQuestion">Question Text *</label>
+                  <textarea id="mcqQuestion" name="question_text" rows="2" required maxlength="500"></textarea>
+                </div>
+                <div class="academy-form-row">
+                  <div class="field">
+                    <label for="mcqOptA">Option A *</label>
+                    <input id="mcqOptA" name="option_a" type="text" required maxlength="300">
+                  </div>
+                  <div class="field">
+                    <label for="mcqOptB">Option B *</label>
+                    <input id="mcqOptB" name="option_b" type="text" required maxlength="300">
+                  </div>
+                </div>
+                <div class="academy-form-row">
+                  <div class="field">
+                    <label for="mcqOptC">Option C *</label>
+                    <input id="mcqOptC" name="option_c" type="text" required maxlength="300">
+                  </div>
+                  <div class="field">
+                    <label for="mcqOptD">Option D *</label>
+                    <input id="mcqOptD" name="option_d" type="text" required maxlength="300">
+                  </div>
+                </div>
+                <div class="academy-form-row">
+                  <div class="field">
+                    <label for="mcqCorrect">Correct Option *</label>
+                    <select id="mcqCorrect" name="correct_option" required>
+                      <option value="A">Option A</option>
+                      <option value="B">Option B</option>
+                      <option value="C">Option C</option>
+                      <option value="D">Option D</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="mcqMarks">Marks *</label>
+                    <input id="mcqMarks" name="marks" type="number" min="1" max="20" value="1" required>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="mcqExplanation">Explanation (shown after submission) *</label>
+                  <textarea id="mcqExplanation" name="explanation" rows="2" required maxlength="1000"></textarea>
+                </div>
+                <button type="submit" class="button academy-btn-navy">Save MCQ</button>
+              </form>
+              <div id="adminMcqList" class="academy-admin-list mt-4"><p>Select a course…</p></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Question Bank View -->
+        <section id="viewQuestions" class="academy-admin-panel" hidden>
+          <div class="academy-admin-grid">
+            <div class="surface-card">
+              <div class="academy-card-head">
+                <h2 id="questionFormHeading">Add Interview Question</h2>
+                <button id="resetQuestionBtn" type="button" class="button button-outline" hidden>Cancel edit</button>
+              </div>
+              <form id="questionForm" class="mt-4" novalidate>
+                <input id="questionId" name="id" type="hidden">
+                <div class="field">
+                  <label for="questionText">Question Text *</label>
+                  <textarea id="questionText" name="question_text" rows="2" required maxlength="500"></textarea>
+                </div>
+                <div class="academy-form-row">
+                  <div class="field">
+                    <label for="questionCategory">Category *</label>
+                    <select id="questionCategory" name="category" required>
+                      <option value="Tell Me About Yourself">Tell Me About Yourself</option>
+                      <option value="HR Questions">HR Questions</option>
+                      <option value="Strengths &amp; Weaknesses">Strengths &amp; Weaknesses</option>
+                      <option value="Customer Support">Customer Support</option>
+                      <option value="Sales &amp; Telecalling">Sales &amp; Telecalling</option>
+                      <option value="Situational Questions">Situational Questions</option>
+                      <option value="Communication Skills">Communication Skills</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="questionDifficulty">Difficulty *</label>
+                    <select id="questionDifficulty" name="difficulty" required>
+                      <option value="Beginner">Beginner</option>
+                      <option value="Intermediate">Intermediate</option>
+                      <option value="Advanced">Advanced</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="questionStatus">Status *</label>
+                  <select id="questionStatus" name="status" required>
+                    <option value="Published">Published</option>
+                    <option value="Draft">Draft</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="questionStructure">Suggested Answer Structure *</label>
+                  <textarea id="questionStructure" name="answer_structure" rows="3" required maxlength="1500"></textarea>
+                </div>
+                <div class="field">
+                  <label for="questionTips">Improvement Tips *</label>
+                  <textarea id="questionTips" name="improvement_tips" rows="3" required maxlength="1000"></textarea>
+                </div>
+                <button id="saveQuestionBtn" type="submit" class="button academy-btn-navy">Save Question</button>
+              </form>
+            </div>
+
+            <div class="surface-card">
+              <h2>Question Bank Entries</h2>
+              <p class="mt-1">Edit or remove structured questions shown on the Interview Academy portal.</p>
+              <div id="adminQuestionsList" class="academy-admin-list mt-4">
+                <p>Loading questions…</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Enrollments & Premium Access Control View -->
+        <section id="viewEnrollments" class="academy-admin-panel" hidden>
+          <div class="surface-card">
+            <h2>Enrolled Candidates &amp; Payment Verification</h2>
+            <p class="mt-1">Review enrolments and authorise verified payments to grant access to Premium course lessons and assessments.</p>
+            <div id="adminEnrollmentsList" class="mt-4">
+              <p>Loading enrolled candidates…</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Assessment Results View -->
+        <section id="viewResults" class="academy-admin-panel" hidden>
+          <div class="surface-card">
+            <h2>Candidate Assessment Results</h2>
+            <p class="mt-1">Audit MCQ attempt scores, passing requirements, and Pass/Did Not Pass outcomes.</p>
+            <div id="adminResultsList" class="mt-4">
+              <p>Loading assessment results…</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Certificate Issuance Records View -->
+        <section id="viewCertificates" class="academy-admin-panel" hidden>
+          <div class="surface-card">
+            <h2>Issued Certificates &amp; Verification Records</h2>
+            <p class="mt-1">Inspect issued certificates, verify public links, or revoke/reinstate certificate validity.</p>
+            <div id="adminCertificatesList" class="mt-4">
+              <p>Loading certificate records…</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Sprint 3: AI Mock Interview Sessions & Usage Tracking View -->
+        <section id="viewAiUsage" class="academy-admin-panel" hidden>
+          <div class="surface-card">
+            <div class="academy-card-head">
+              <div>
+                <h2>Multilingual AI Mock Interview Sessions &amp; Usage</h2>
+                <p class="mt-1">Track candidate practice sessions (Text &amp; Voice across English, Hindi, Marathi), daily usage turns, and active evaluator provider.</p>
+              </div>
+              <span class="badge badge-navy" id="adminAiSummaryBadge">Daily Usage: 0 turns</span>
+            </div>
+            <div id="adminAiSessionsList" class="mt-4">
+              <p>Loading AI interview records…</p>
+            </div>
+          </div>
+        </section>
+      </section>
+    </div>
+  </main>
+  <script src="/js/academy-data.js" defer></script>
+  <script src="/js/academy-admin.js" defer></script>
+</body>
+</html>
