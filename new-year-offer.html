@@ -189,29 +189,15 @@
         </form>
 
         <!-- Payment Summary View -->
-        <section id="offerPaymentView" class="surface-card ny-form-card mt-6" hidden aria-label="Registration Payment Summary">
-          <h2>Direct Bank Transfer Payment</h2>
+        <section id="offerPaymentView" class="surface-card ny-form-card mt-6" hidden aria-label="Registration Confirmation and WhatsApp Payment">
+          <span class="badge badge-gold">Registration Submitted</span>
+          <h2 class="mt-2">Registration Successful — Proceed to Payment</h2>
+          <p class="mt-2">Your registration details have been submitted successfully. To proceed with payment, contact Plan B Careers on WhatsApp. Our team will guide you through the payment process.</p>
           <dl class="ny-dl-grid mt-3" id="paymentSummaryDetails"></dl>
-          <div id="bankInstructionsBox" class="mt-4" style="background:#f5f7fa;border:1px solid #d9e1ec;border-radius:10px;padding:16px;" hidden>
-            <h3 style="margin-top:0;color:#10233F;">Official Bank Transfer Details</h3>
-            <dl class="ny-dl-grid mt-2" id="bankDetailsList"></dl>
+          <div class="actions mt-4">
+            <a id="paymentWhatsAppBtn" class="button ny-btn-gold" href="https://wa.me/919420512501" target="_blank" rel="noopener noreferrer">PROCEED TO PAYMENT ON WHATSAPP</a>
           </div>
-          <form id="bankProofForm" class="mt-4" enctype="multipart/form-data">
-            <div class="ny-grid-2">
-              <div class="field"><label for="proofAmount">Amount Paid (₹) *</label><input id="proofAmount" name="amount" type="number" min="1" step="1" value="3000" required></div>
-              <div class="field"><label for="proofType">Payment Type *</label><select id="proofType" name="payment_type"><option value="Initial">Initial Payment (₹3,000)</option><option value="Installment">Installment / Remaining Balance</option></select></div>
-              <div class="field"><label for="proofUtr">UTR / Transaction Reference Number *</label><input id="proofUtr" name="utr_number" type="text" required placeholder="e.g. 432198765432"></div>
-              <div class="field"><label for="proofDate">Transaction Date *</label><input id="proofDate" name="transaction_date" type="date" required></div>
-            </div>
-            <div class="field mt-2">
-              <label for="proofFile">Payment Screenshot / Receipt (PNG, JPG, WEBP, PDF up to 5 MB)</label>
-              <input id="proofFile" name="proof" type="file" accept="image/png,image/jpeg,image/webp,application/pdf">
-            </div>
-            <div class="actions mt-4">
-              <button type="submit" id="submitProofBtn" class="button ny-btn-gold">Submit Payment Proof for Verification</button>
-            </div>
-          </form>
-          <p id="paymentGatewayNotice" class="notice mt-3" role="status" hidden></p>
+          <p class="small-note mt-3">Payment instructions will be shared by our team on WhatsApp.</p>
         </section>
 
         <!-- Success View -->

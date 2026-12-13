@@ -1443,21 +1443,22 @@ async function validateOfferCoupon(rawCode) {
 }
 
 function buildOfferWhatsAppUrl(reg) {
-  const dueDate = reg.balance_due_date ? String(reg.balance_due_date).slice(0, 10) : 'Within 7 calendar days';
   const lines = [
-    'Welcome to Plan B Careers!',
+    'Hello Plan B Careers Team,',
     '',
-    'Your registration has been received.',
+    'I have completed my registration for the New Year Career Launch Offer 2027.',
+    '',
     `Registration ID: ${reg.registration_id}`,
-    `Package: ₹${Number(reg.final_price).toLocaleString('en-IN')}`,
-    `Amount Received: ₹${Number(reg.paid_amount > 0 ? reg.paid_amount : 0).toLocaleString('en-IN')}`,
+    `Candidate Name: ${reg.full_name}`,
+    `Mobile Number: ${reg.mobile}`,
+    `Offer Price: ₹${Number(reg.final_price).toLocaleString('en-IN')}`,
+    `Initial Payment: ₹${Number(reg.initial_payment_due || 3000).toLocaleString('en-IN')}`,
     `Remaining Balance: ₹${Number(reg.remaining_balance).toLocaleString('en-IN')}`,
-    `Balance Due Date: ${dueDate}`,
     `Coupon Code: ${reg.coupon_code || 'None'}`,
-    'Agreement: https://planbcareers.in/terms-and-conditions/new-year-career-offer-2027',
-    'Support: +91 94205 12501',
     '',
-    'Our team will contact you regarding the next steps.'
+    'I would like to proceed with payment. Please share the payment instructions and guide me through the next steps.',
+    '',
+    'Thank you.'
   ];
   return `https://wa.me/919420512501?text=${encodeURIComponent(lines.join('\n'))}`;
 }
@@ -1518,7 +1519,7 @@ app.post('/api/offer-2027/registrations', offerFunnelLimit, asyncRoute(async (re
       regular_price, coupon_code, discount_amount, final_price, initial_payment_due, paid_amount, remaining_balance,
       payment_status, pipeline_status, consent_accepted,
       agreement_version, terms_version, refund_policy_version, agreement_accepted_at, balance_due_date
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Not Paid', 'New Registration', 1, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Payment Pending', 'New Registration', 1, ?, ?, ?, ?, ?)`,
     [
       registration_id, full_name, mobile, whatsapp_number, candidateEmail.toLowerCase(), dob, gender, city, state,
       highest_qualification, graduation_status, experience_type, total_experience, previous_company,
@@ -1559,20 +1560,10 @@ app.get('/api/offer-2027/registrations/:registrationId', asyncRoute(async (req, 
   if (!reg) throw httpError(404, 'Registration not found.');
   const payments = await rows('SELECT receipt_id, amount, payment_type, gateway, utr_number, transaction_date, transaction_id, status, rejection_reason, created_at, verified_at FROM offer_payments WHERE UPPER(registration_id)=? ORDER BY id DESC', [regId]);
   const { admin_notes, ...publicReg } = reg;
-  const bankConfig = await getOfferBankConfig();
   res.json({
     registration: publicReg,
     payments,
-    bankDetails: bankConfig.configured ? {
-      accountHolder: bankConfig.accountHolder,
-      bankName: bankConfig.bankName,
-      accountNumber: bankConfig.accountNumber,
-      ifscCode: bankConfig.ifscCode,
-      upiId: bankConfig.upiId,
-      branch: bankConfig.branch
-    } : null,
-    bankConfigured: bankConfig.configured,
-    whatsappUrl: reg.paid_amount > 0 ? buildOfferWhatsAppUrl(reg) : null
+    whatsappUrl: buildOfferWhatsAppUrl(reg)
   });
 }));
 

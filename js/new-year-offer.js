@@ -225,65 +225,15 @@
       activeRegistration = body.registration;
       trackEvent('offer_registration_complete', { registration_id: activeRegistration.registration_id });
       renderPaymentSummary(activeRegistration, body.whatsappUrl);
-      loadBankInstructions(activeRegistration.registration_id);
     } catch {
       if (errEl) { errEl.textContent = 'Network error. Please try again.'; errEl.hidden = false; }
       if (btn) { btn.disabled = false; btn.textContent = 'Continue to Payment Summary (₹3,000)'; }
     }
   });
 
-  async function loadBankInstructions(regId) {
-    const box = document.getElementById('bankInstructionsBox');
-    const list = document.getElementById('bankDetailsList');
-    if (!box || !list) return;
-    try {
-      const res = await fetch(`/api/offer-2027/registrations/${encodeURIComponent(regId)}`);
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.bankConfigured && data.bankDetails) {
-        const b = data.bankDetails;
-        list.innerHTML = [
-          ['Account Holder', b.accountHolder],
-          ['Bank Name', b.bankName],
-          ['Account Number', b.accountNumber],
-          ['IFSC Code', b.ifscCode],
-          ['Branch', b.branch],
-          b.upiId ? ['UPI ID', b.upiId] : null
-        ].filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd><strong>${v}</strong></dd></div>`).join('');
-        box.hidden = false;
-      } else {
-        box.hidden = true;
-      }
-    } catch {}
-  }
-
-  document.getElementById('bankProofForm')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!activeRegistration) return;
-    const notice = document.getElementById('paymentGatewayNotice');
-    const btn = document.getElementById('submitProofBtn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Submitting Proof…'; }
-    if (notice) notice.hidden = true;
-    try {
-      const fd = new FormData(e.currentTarget);
-      fd.append('registration_id', activeRegistration.registration_id);
-      const res = await fetch('/api/offer-2027/payments/submit', { method: 'POST', body: fd });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || !body.success) {
-        if (notice) { notice.hidden = false; notice.className = 'notice notice-error mt-3'; notice.textContent = body.error || 'Could not submit payment proof.'; }
-        if (btn) { btn.disabled = false; btn.textContent = 'Submit Payment Proof for Verification'; }
-        return;
-      }
-      if (notice) {
-        notice.hidden = false;
-        notice.className = 'notice mt-3';
-        notice.textContent = `${body.message} (Receipt: ${body.receiptId}, UTR: ${body.utr_number}, Status: ${body.status})`;
-      }
-      e.currentTarget.reset();
-      if (btn) { btn.disabled = false; btn.textContent = 'Submit Another Payment Proof'; }
-    } catch {
-      if (notice) { notice.hidden = false; notice.className = 'notice notice-error mt-3'; notice.textContent = 'Unable to initiate payment.'; }
-    } finally {
-      if (btn) btn.disabled = false;
+  document.getElementById('paymentWhatsAppBtn')?.addEventListener('click', () => {
+    if (activeRegistration) {
+      trackEvent('offer_whatsapp_payment_click', { registration_id: activeRegistration.registration_id });
     }
   });
 
