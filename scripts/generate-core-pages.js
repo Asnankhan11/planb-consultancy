@@ -17,6 +17,7 @@ write('index.html', require('../lib/home-page')({openJobs}));
 write('interview-preparation.html', require('../lib/academy-landing-page')());
 write('new-year-offer.html', require('../lib/new-year-offer-page')());
 write('terms-and-conditions/new-year-career-offer-2027.html', require('../lib/offer-terms-page')());
+write('jobs/gujarat-urgent-hiring.html', require('../lib/gujarat-hiring-page')());
 write('dashboard/interview-academy.html', require('../lib/academy-dashboard-page')());
 write('verify-certificate.html', require('../lib/academy-certificate-page')());
 write('jobs.html', require('../lib/jobs-page')({openJobs}));
