@@ -18,7 +18,7 @@ function schemas(html) {
 }
 
 test('one availability rule rejects closed, incomplete, unknown and expired records', () => {
-    assert.deepEqual(jobs.filter(job => data.isOpenJob(job)).map(job => job.id), [26, 27, 33, 34, 35, 36, 37, 39, 40, 41, 42]);
+    assert.deepEqual(jobs.filter(job => data.isOpenJob(job)).map(job => job.id), [39, 40, 41, 42]);
     for (const status of ['Closed', 'Details pending', '', null, undefined]) assert.equal(data.isOpenJob({ status }), false);
     assert.equal(data.isOpenJob({ status: 'Open', publication_status: 'details_pending' }), false);
     assert.equal(data.isOpenJob({ status: 'Open', valid_through: '2026-10-01' }, '2026-11-08'), false);
@@ -35,7 +35,7 @@ test('shared taxonomy and experience eligibility fix filters without using quali
     assert.equal(data.acceptsFreshers(byId(19)), false);
     assert.equal(data.acceptsFreshers(byId(18)), false);
     assert.equal(data.acceptsFreshers({ qualification: '12th Pass', experience_level: '2–5 Years' }), false);
-    assert.deepEqual(hubs.categoryJobs(hubs.categories.find(c => c.slug === 'freshers'), jobs).map(job => job.id), [26, 27, 39, 40]);
+    assert.deepEqual(hubs.categoryJobs(hubs.categories.find(c => c.slug === 'freshers'), jobs).map(job => job.id), [39, 40]);
 });
 
 test('salary markup and filters preserve annual/monthly basis and never invent an up-to minimum', () => {
@@ -54,8 +54,8 @@ test('salary markup and filters preserve annual/monthly basis and never invent a
 });
 
 test('Google job markup requires actual facts and omits unsupported optional fields', () => {
-    assert.deepEqual(jobs.filter(job => jobPages.jobSchema(job)).map(job => job.id), [34, 35, 36]);
-    const mumbaiSchema = jobPages.jobSchema(byId(34));
+    assert.deepEqual(jobs.filter(job => jobPages.jobSchema(job)).map(job => job.id), []);
+    const mumbaiSchema = jobPages.jobSchema({ ...byId(34), status: 'Open' });
     assert.equal(mumbaiSchema.jobLocation.address.addressLocality, 'Mumbai');
     assert.equal(mumbaiSchema.jobLocation.address.addressRegion, 'Maharashtra');
     assert.equal(mumbaiSchema.jobLocation.address.addressCountry, 'IN');
@@ -86,7 +86,7 @@ test('publication keeps closed and pending pages useful without active CTAs or J
         assert.match(html, /View current job listings/);
     }
     const cards = jobPages.renderJobCards(jobs);
-    assert.equal((cards.match(/data-job-id=/g) || []).length, 11);
+    assert.equal((cards.match(/data-job-id=/g) || []).length, 4);
     assert.doesNotMatch(cards, /data-job-id="(?:2|3|4|5|10|12|17|18|19|21|22|23|24|25|28|29|30|31|32)"/);
     assert.doesNotMatch(cards, /href="[^"?#]*\.html/);
     assert.match(cards, /Apply Now/);
@@ -105,10 +105,10 @@ test('local hubs never turn remote inventory into local offices or local job cou
     assert.match(akolaHtml, /City Kotwali/);
     assert.doesNotMatch(akolaHtml, /Garkheda|Civil Lines|431005|444001/);
     const mumbai = hubs.categories.find(c => c.city === 'Mumbai');
-    assert.deepEqual(hubs.categoryJobs(mumbai, jobs).map(job => job.id), [34, 35, 36]);
+    assert.deepEqual(hubs.categoryJobs(mumbai, jobs).map(job => job.id), []);
     const mumbaiHtml = hubs.renderCategory(mumbai, jobs);
-    assert.match(mumbaiHtml, /3 open listings with a stated Mumbai workplace/);
-    assert.doesNotMatch(mumbaiHtml, /noindex,follow/);
+    assert.match(mumbaiHtml, /0 open listings with a stated Mumbai workplace/);
+    assert.match(mumbaiHtml, /noindex,follow/);
     assert.equal(schemas(mumbaiHtml).some(schema => schema['@type'] === 'LocalBusiness'), false);
     for (const config of hubs.categories.filter(c => c.city && c.city !== 'Akola' && hubs.categoryJobs(c, jobs).length === 0)) {
         const html = hubs.renderCategory(config, jobs);
@@ -140,7 +140,7 @@ test('the browser and Node share identical job rules', () => {
 
 test('generated discovery includes only final canonical public URLs and active job slugs', () => {
     const result = discovery.generateDiscovery();
-    assert.equal(result.jobs.length, 11);
+    assert.equal(result.jobs.length, 4);
     for (const entry of [...result.pages, ...result.jobs]) {
         assert.doesNotMatch(entry.url, /\.html(?:$|[?#])/);
         assert.doesNotMatch(entry.url, /\/job\/\d+$/);
